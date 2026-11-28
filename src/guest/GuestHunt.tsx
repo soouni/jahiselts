@@ -20,7 +20,7 @@ type Props={token:string;initial:GuestSnapshot;initialPositionId:string|null;onE
 export function GuestHunt({token,initial,initialPositionId,onExit}:Props){
  const map=useRef<MapHandle>(null);
  const [snapshot,setSnapshot]=useState(initial),[myId,setMyId]=useState<string|null>(initialPositionId);
- const [base,setBase]=useState('hybriid'),[sheet,setSheet]=useState<Sheet>(initialPositionId?null:'list'),[selectedId,setSelectedId]=useState<string|null>(null);
+ const [base,setBase]=useState('hybriid'),[sheet,setSheet]=useState<Sheet>(initial.positions.some(p=>p.id===initialPositionId)?null:'list'),[selectedId,setSelectedId]=useState<string|null>(null);
  const [online,setOnline]=useState(navigator.onLine),[syncedAt,setSyncedAt]=useState(Date.now()),[stale,setStale]=useState(false),[toast,setToast]=useState('');
  const [distanceOn,setDistanceOn]=useState(false),[windVisible,setWindVisible]=useState(false);
  const [weather,setWeather]=useState<WeatherForecast|null>(()=>readWeatherCache(localStorage)),[weatherError,setWeatherError]=useState('');
@@ -33,7 +33,7 @@ export function GuestHunt({token,initial,initialPositionId,onExit}:Props){
   let alive=true;
   const refresh=async()=>{
    if(document.visibilityState!=='visible'||!navigator.onLine)return;
-   try{const fresh=await fetchGuestSnapshot(token);if(!alive)return;setSnapshot(fresh);setSyncedAt(Date.now());setStale(false);}
+   try{const fresh=await fetchGuestSnapshot(token);if(!alive)return;setSnapshot(fresh);setMyId(current=>current&&fresh.positions.some(p=>p.id===current)?current:null);setSyncedAt(Date.now());setStale(false);}
    catch(e){if(!alive)return;if(e instanceof GuestError&&e.code==='guest_expired'){onExit(guestProblem('guest_expired'));return;}setStale(true);}
   };
   void refresh();
@@ -76,6 +76,7 @@ export function GuestHunt({token,initial,initialPositionId,onExit}:Props){
   worker.addEventListener('message',handle);return()=>worker.removeEventListener('message',handle);
  },[]);
  const mine=useMemo(()=>snapshot.positions.find(p=>p.id===myId)||null,[snapshot,myId]);
+ useEffect(()=>{if(!mine&&snapshot.positions.length)setSheet(current=>current==='weather'?current:'list');},[mine,snapshot.positions.length]);
  const selected=snapshot.positions.find(p=>p.id===selectedId)||null;
  // Kaardil on kõik paigutatud inimesed: küttide kohad ja ajajate sisenemiskohad (ajajad teise värviga).
  const markers:HuntMapMarker[]=useMemo(()=>snapshot.positions.map(p=>({id:p.id,name:p.name,role:p.role,coordinates:p.coordinates,positionNumber:p.number,isMine:p.id===myId})),[snapshot,myId]);
@@ -140,13 +141,14 @@ export function GuestHunt({token,initial,initialPositionId,onExit}:Props){
     {!weather&&!weatherError&&<p>Laadin ilmateadet…</p>}
    </>:<>
     <h2>{snapshot.positions.length?'Vali oma nimi':'Paigutus puudub'}</h2>
+    {stale&&<p role="alert" className="notice">Paigutuse uuendamine ebaõnnestus. Kontrolli võrguühendust; proovin automaatselt uuesti.</p>}
     {!snapshot.positions.length&&<p className="muted">Jahijuht ei ole selles ajus veel kedagi kaardile paigutanud. Vaade uueneb ise.</p>}
     <div className="guest-list">{snapshot.positions.map(p=><button type="button" key={p.id} className={isDriver(p.role)?'is-driver':undefined} aria-pressed={p.id===myId} onClick={()=>{setMyId(p.id);setSheet(null);}}><strong>K{p.number}</strong><span>{p.name}</span><small>{p.id===myId?'✓ Minu '+placeWord(p.role):roleLabel(p.role)}</small></button>)}</div>
    </>}
   </section>}
   <nav className="bottomnav hunt-dock guest-dock" aria-label="Jahivaate tööriistad">
-   <button aria-pressed={sheet==='list'} onClick={()=>open('list')}><Users/><span>Paigutus</span></button>
-   <button className="add" onClick={()=>{setSelectedId(null);setSheet(null);map.current?.fitHunt(FIT_PADDING);}}><Navigation/><span>{mine?'K'+mine.number:'Minu koht'}</span><small>{toMine?meters(toMine.meters):mine?'Vaata kaardil':'Vali nimi'}</small></button>
+   <button aria-pressed={sheet==='list'} onClick={()=>open('list')}><Users/><span>{mine?mine.name:'Vali oma nimi'}</span></button>
+   <button className="add" onClick={()=>{setSelectedId(null);if(!mine){setSheet('list');return;}setSheet(null);map.current?.fitHunt(FIT_PADDING);}}><Navigation/><span>{mine?'K'+mine.number:'Minu koht'}</span><small>{toMine?meters(toMine.meters):mine?'Vaata kaardil':'Vali nimi'}</small></button>
   </nav>
   {mine&&!selected&&!sheet&&<aside className="guest-mine" aria-label="Minu jahikoht">
    <strong>Sinu {placeWord(mine.role)}: K{mine.number}</strong>
