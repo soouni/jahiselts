@@ -7,3 +7,7 @@ tests/integration/.test-users.env
 *.tsbuildinfo
 supabase/migrations/*_temporary_rls_test_users.sql
 supabase/.temp/
+
+.env.staging
+.env.staging.local
+dist-staging/
