@@ -4,9 +4,12 @@ export type GuestArea={type:'Polygon';coordinates:[number,number][][]};
 export type GuestSnapshot={hunt:{title:string;status:string};drive:{sequence:number;title:string;status:string;area:GuestArea|null}|null;positions:GuestPosition[];expires_at:string;generated_at:string};
 export type GuestSession={token:string;snapshot:GuestSnapshot;savedAt:number;myPositionId:string|null};
 type Store=Pick<Storage,'getItem'|'setItem'|'removeItem'>;
-const KEY='parnjoe-jahikood-v1';
+const KEY='parnjoe-jahikood-v2';
+const LEGACY_KEY='parnjoe-jahikood-v1';
 
-export function validCode(value:string){return /^[0-9]{4}$/.test(value);}
+export function clearLegacyGuestSession(storage:Store){try{storage.removeItem(LEGACY_KEY);}catch{/* Salvestusruum pole saadaval. */}}
+
+export function validCode(value:string){return /^(?:[0-9]{4}|[0-9]{10})$/.test(value);}
 function validPoint(value:unknown):value is [number,number]{return Array.isArray(value)&&value.length===2&&value.every(Number.isFinite)&&Math.abs(value[0])<=180&&Math.abs(value[1])<=90;}
 /** Serveri vastust ei usaldata pimesi: vigased read jäetakse kaardilt välja. */
 export function cleanSnapshot(value:unknown):GuestSnapshot|null{
@@ -25,7 +28,13 @@ export function readGuestSession(storage:Store,now=Date.now()):GuestSession|null
   return {token:saved.token,snapshot,savedAt:Number(saved.savedAt)||now,myPositionId:typeof saved.myPositionId==='string'?saved.myPositionId:null};
  }catch{return null;}
 }
-export function saveGuestSession(storage:Store,session:GuestSession){try{storage.setItem(KEY,JSON.stringify(session));}catch{/* Salvestusruum pole saadaval: vaade töötab ainult selle lehe avamise ajal. */}}
+export function privateGuestSnapshot(snapshot:GuestSnapshot,myPositionId:string|null):GuestSnapshot{
+ const mine=snapshot.positions.find(p=>p.id===myPositionId);
+ return {hunt:{title:'Jahivaade',status:''},drive:null,positions:mine?[{...mine,name:'Minu koht'}]:[],expires_at:snapshot.expires_at,generated_at:snapshot.generated_at};
+}
+export function saveGuestSession(storage:Store,session:GuestSession){try{
+ storage.setItem(KEY,JSON.stringify({...session,snapshot:privateGuestSnapshot(session.snapshot,session.myPositionId)}));
+}catch{/* Salvestusruum pole saadaval: vaade töötab ainult selle lehe avamise ajal. */}}
 export function clearGuestSession(storage:Store){try{storage.removeItem(KEY);}catch{/* Salvestusruum pole saadaval. */}}
 export function roleLabel(role:string){return role==='dog_driver'?'Ajaja koeraga':role==='driver'?'Ajaja':role==='leader'?'Jahijuht':'Kütt';}
 export function isDriver(role:string){return role==='driver'||role==='dog_driver';}
@@ -37,7 +46,7 @@ export function compassWord(bearing:number){
 export function guestProblem(code:string|undefined){
  if(code==='invalid_code')return 'Kood on vale või aegunud. Küsi jahijuhilt kehtiv kood.';
  if(code==='over_request_rate_limit')return 'Sellest seadmest tehti liiga palju katseid. Oota 15 minutit ja proovi uuesti.';
- if(code==='temporarily_locked')return 'Sisenemine on hetkeks suletud, sest kogu süsteemis tehti liiga palju valesid katseid. Proovi tunni aja pärast uuesti või küsi jahijuhilt.';
+ if(code==='temporarily_locked')return 'Vanade koodide sisenemine on ajutiselt piiratud. Küsi jahijuhilt uut jahikoodi.';
  if(code==='guest_expired')return 'Jahikood on aegunud või jaht on lõpetatud.';
  return 'Ühendus ebaõnnestus. Kontrolli võrku ja proovi uuesti.';
 }

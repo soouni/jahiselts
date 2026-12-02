@@ -1,6 +1,6 @@
 import {forwardRef,useImperativeHandle} from 'react';
 import {afterEach,beforeEach,describe,expect,it,vi} from 'vitest';
-import {cleanup,fireEvent,render,screen,waitFor} from '@testing-library/react';
+import {act,cleanup,fireEvent,render,screen,waitFor} from '@testing-library/react';
 import {snapshot} from './fixtures';
 
 const mapProps:Record<string,any>[]=[];
@@ -20,8 +20,8 @@ const {GuestHunt}=await import('../../src/guest/GuestHunt');
 const {GuestError}=await import('../../src/guest/api');
 
 const show=(id:string|null,onExit=vi.fn())=>{render(<GuestHunt token="v1.test" initial={snapshot} initialPositionId={id} onExit={onExit}/>);return onExit;};
-beforeEach(()=>{fetchSnapshot.mockResolvedValue(snapshot);localStorage.clear();mapProps.length=0;});
-afterEach(()=>{cleanup();fetchSnapshot.mockReset();});
+beforeEach(()=>{fetchSnapshot.mockResolvedValue(snapshot);localStorage.clear();sessionStorage.clear();mapProps.length=0;});
+afterEach(()=>{cleanup();vi.useRealTimers();vi.restoreAllMocks();fetchSnapshot.mockReset();});
 
 describe('GuestHunt',()=>{
  it('is view only: markers for every placed person, nothing draggable, nothing placeable',()=>{
@@ -52,10 +52,12 @@ describe('GuestHunt',()=>{
   expect(screen.getByText(/Ajaja koeraga · siit lähed ajusse/)).toBeTruthy();
   expect(screen.queryByText(/^Vasakul/)).toBeNull();
  });
- it('remembers the view on the device without storing anything but the view and token',async()=>{
+ it('keeps only the selected spot in tab storage',async()=>{
   show('p2');
-  await waitFor(()=>expect(localStorage.getItem('parnjoe-jahikood-v1')).toBeTruthy());
-  const saved=JSON.parse(localStorage.getItem('parnjoe-jahikood-v1')!);
+  await waitFor(()=>expect(sessionStorage.getItem('parnjoe-jahikood-v2')).toBeTruthy());
+  const saved=JSON.parse(sessionStorage.getItem('parnjoe-jahikood-v2')!);
+  expect(localStorage.length).toBe(0);expect(saved.snapshot.drive).toBeNull();
+  expect(saved.snapshot.positions.map((p:{id:string,name:string})=>[p.id,p.name])).toEqual([['p2','Minu koht']]);
   expect(saved.token).toBe('v1.test');expect(saved.myPositionId).toBe('p2');expect(Object.keys(saved).sort()).toEqual(['myPositionId','savedAt','snapshot','token']);
  });
  it('closes the view with a notice when the code is revoked or the hunt is finished',async()=>{
@@ -68,6 +70,17 @@ describe('GuestHunt',()=>{
   const onExit=show('p2');
   await waitFor(()=>expect(screen.getByText(/Salvestatud vaade/)).toBeTruthy());
   expect(onExit).not.toHaveBeenCalled();
+ });
+ it('closes on schedule without a network connection and shows only the selected spot until then',()=>{
+  vi.useFakeTimers();
+  vi.spyOn(navigator,'onLine','get').mockReturnValue(false);
+  const onExit=vi.fn();
+  render(<GuestHunt token="v1.test" initial={{...snapshot,expires_at:new Date(Date.now()+3000).toISOString()}} initialPositionId="p2" onExit={onExit}/>);
+  expect(mapProps.at(-1)!.huntMarkers.map((p:{id:string})=>p.id)).toEqual(['p2']);
+  expect(mapProps.at(-1)!.huntDriveArea).toBeNull();
+  act(()=>{vi.advanceTimersByTime(3000);});
+  expect(onExit).toHaveBeenCalledOnce();
+  expect(fetchSnapshot).not.toHaveBeenCalled();
  });
  it('uses plain labels in the map tools',()=>{
   show('p2');

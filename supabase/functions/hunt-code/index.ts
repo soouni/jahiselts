@@ -48,13 +48,13 @@ Deno.serve(async(req:Request)=>{
 
   if(body.action==='redeem'){
    const code=typeof body.code==='string'?body.code.trim():'';
-   if(!/^[0-9]{4}$/.test(code))return reply(400,{code:'invalid_code'});
+   if(!/^(?:[0-9]{4}|[0-9]{10})$/.test(code))return reply(400,{code:'invalid_code'});
    const ip=clientAddress(req.headers);
    const result=await rpc('redeem_hunt_access_code',{submitted_code:code,ip_hash:await hash('ip:'+ip)});
    if(!result.ok)return reply(503,{code:'unavailable'});
    const outcome=await result.json();
    if(outcome?.status==='throttled')return reply(429,{code:'over_request_rate_limit'});
-   // Kogu süsteemi piir: õigete koodidega külalised ootavad, kuni piir lõpeb; jahijuht saab neid suuliselt aidata.
+   // Ülemineku ajal on ühine piir ainult vanadel neljakohalistel koodidel.
    if(outcome?.status==='locked')return reply(429,{code:'temporarily_locked'});
    if(outcome?.status!=='ok'||typeof outcome.code_id!=='string'||!uuidPattern.test(outcome.code_id))return reply(400,{code:'invalid_code'});
    const expires=Math.floor(Date.parse(outcome.expires_at)/1000);

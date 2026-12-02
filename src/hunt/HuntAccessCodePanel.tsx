@@ -1,7 +1,7 @@
 import {useEffect,useState} from 'react';
 import {createHuntAccessCode,getHuntAccessCode,revokeHuntAccessCode,type HuntAccessCode} from './api';
 
-/** Jahijuhi ja admini vaade: loo, jaga või tühista jahi neljakohaline vaatamiskood. */
+/** Jahijuhi ja admini vaade: loo, jaga või tühista jahi vaatamiskood. */
 export function HuntAccessCodePanel({huntId,huntTitle}:{huntId:string;huntTitle:string}){
  const [current,setCurrent]=useState<HuntAccessCode|null>(null),[loaded,setLoaded]=useState(false),[working,setWorking]=useState(false),[message,setMessage]=useState('');
  useEffect(()=>{let active=true;setLoaded(false);setCurrent(null);setMessage('');getHuntAccessCode(huntId).then(code=>{if(active){setCurrent(code);setLoaded(true);}}).catch(e=>{if(active){setMessage('Jahikoodi laadimine ebaõnnestus: '+(e instanceof Error?e.message:String(e?.message||e)));setLoaded(true);}});return()=>{active=false;};},[huntId]);
