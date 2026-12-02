@@ -16,13 +16,15 @@ vi.mock('../../src/guest/api',()=>({
 const {Root}=await import('../../src/Root');
 const {saveGuestSession}=await import('../../src/guest/session');
 
-beforeEach(()=>{localStorage.clear();history.replaceState(null,'','/');});
+beforeEach(()=>{localStorage.clear();sessionStorage.clear();history.replaceState(null,'','/');});
 afterEach(()=>{cleanup();getSession.mockReset();});
 
 describe('Root',()=>{
  it('opens on the hunt code entry when nobody is signed in',async()=>{
+  localStorage.setItem('parnjoe-jahikood-v1','old cache');
   getSession.mockResolvedValue({data:{session:null}});
   render(<Root/>);
+  expect(localStorage.getItem('parnjoe-jahikood-v1')).toBeNull();
   expect(await screen.findByRole('heading',{name:'Sisesta jahikood'})).toBeTruthy();
   expect(screen.queryByTestId('app')).toBeNull();
  });
@@ -32,7 +34,7 @@ describe('Root',()=>{
   expect((await screen.findByTestId('app')).textContent).toBe('app');
  });
  it('resumes a saved guest hunt view without asking for the code again',async()=>{
-  saveGuestSession(localStorage,{token:'v1.test',snapshot,savedAt:Date.now(),myPositionId:'p2'});
+  saveGuestSession(sessionStorage,{token:'v1.test',snapshot,savedAt:Date.now(),myPositionId:'p2'});
   getSession.mockResolvedValue({data:{session:null}});
   render(<Root/>);
   await waitFor(()=>expect(screen.getByText(/Laupäevane jaht/)).toBeTruthy());

@@ -6,7 +6,7 @@ import {directionsUrl} from '../hunt/parking';
 import {GuestError,fetchGuestSnapshot} from './api';
 import {loadParnjoeForecast,nextWeatherHours,readWeatherCache,weatherDescription,type WeatherForecast} from '../weather';
 import {parnjoeWindUrl,type WindReading} from '../hunt/wind';
-import {compassWord,guestProblem,isDriver,roleLabel,saveGuestSession,type GuestSnapshot} from './session';
+import {compassWord,guestProblem,isDriver,roleLabel,privateGuestSnapshot,saveGuestSession,type GuestSnapshot} from './session';
 import {lineNeighbours,type Neighbour} from './neighbours';
 
 const REFRESH_MS=20000;
@@ -15,33 +15,42 @@ const FIT_PADDING:[number,number,number,number]=[250,120,330,100];
 const noop=()=>{};
 type Sheet='list'|'weather'|null;
 type OfflineState={completed:number;failed:number;total:number;done:boolean}|null;
-type Props={token:string;initial:GuestSnapshot;initialPositionId:string|null;onExit:(notice?:string)=>void};
+type Props={token:string;initial:GuestSnapshot;initialPositionId:string|null;initialSavedAt?:number;onExit:(notice?:string)=>void};
 /** Jahikoodiga külalise vaade: ainult vaatamine. Siit ei tehta ühtki andmebaasi kirjutust ega jagata asukohta. */
-export function GuestHunt({token,initial,initialPositionId,onExit}:Props){
+export function GuestHunt({token,initial,initialPositionId,initialSavedAt=Date.now(),onExit}:Props){
  const map=useRef<MapHandle>(null);
- const [snapshot,setSnapshot]=useState(initial),[myId,setMyId]=useState<string|null>(initialPositionId);
+ const [fullSnapshot,setSnapshot]=useState(initial),[myId,setMyId]=useState<string|null>(initialPositionId);
  const [base,setBase]=useState('hybriid'),[sheet,setSheet]=useState<Sheet>(initial.positions.some(p=>p.id===initialPositionId)?null:'list'),[selectedId,setSelectedId]=useState<string|null>(null);
- const [online,setOnline]=useState(navigator.onLine),[syncedAt,setSyncedAt]=useState(Date.now()),[stale,setStale]=useState(false),[toast,setToast]=useState('');
+ const [online,setOnline]=useState(navigator.onLine),[syncedAt,setSyncedAt]=useState(initialSavedAt),[stale,setStale]=useState(false),[toast,setToast]=useState('');
  const [distanceOn,setDistanceOn]=useState(false),[windVisible,setWindVisible]=useState(false);
  const [weather,setWeather]=useState<WeatherForecast|null>(()=>readWeatherCache(localStorage)),[weatherError,setWeatherError]=useState('');
  const [windReading,setWindReading]=useState<WindReading|null>(null),[windError,setWindError]=useState('');
  const [fix,setFix]=useState<{coords:[number,number];accuracy:number}|null>(null),[gpsError,setGpsError]=useState(''),[gpsOn,setGpsOn]=useState(false);
  const [offline,setOffline]=useState<OfflineState>(null);
+ const expiresAt=Date.parse(fullSnapshot.expires_at);
+ const snapshot=useMemo(()=>online&&!stale?fullSnapshot:privateGuestSnapshot(fullSnapshot,myId),[online,stale,fullSnapshot,myId]);
  const watch=useRef<number|null>(null),fitted=useRef(false);
- useEffect(()=>{saveGuestSession(localStorage,{token,snapshot,savedAt:syncedAt,myPositionId:myId});},[token,snapshot,syncedAt,myId]);
+ useEffect(()=>{saveGuestSession(sessionStorage,{token,snapshot:fullSnapshot,savedAt:syncedAt,myPositionId:myId});},[token,fullSnapshot,syncedAt,myId]);
  useEffect(()=>{
-  let alive=true;
+  let alive=true,closed=false,inFlight=false;
+  const expire=()=>{
+   if(!Number.isFinite(expiresAt)||Date.now()>=expiresAt){if(!closed){closed=true;onExit(guestProblem('guest_expired'));}return true;}
+   return false;
+  };
   const refresh=async()=>{
-   if(document.visibilityState!=='visible'||!navigator.onLine)return;
-   try{const fresh=await fetchGuestSnapshot(token);if(!alive)return;setSnapshot(fresh);setMyId(current=>current&&fresh.positions.some(p=>p.id===current)?current:null);setSyncedAt(Date.now());setStale(false);}
-   catch(e){if(!alive)return;if(e instanceof GuestError&&e.code==='guest_expired'){onExit(guestProblem('guest_expired'));return;}setStale(true);}
+   if(closed||expire()||inFlight||document.visibilityState!=='visible'||!navigator.onLine)return;
+   inFlight=true;
+   try{const fresh=await fetchGuestSnapshot(token);if(!alive||closed||expire())return;setSnapshot(fresh);setMyId(current=>current&&fresh.positions.some(p=>p.id===current)?current:null);setSyncedAt(Date.now());setStale(false);}
+   catch(e){if(!alive||closed||expire())return;if(e instanceof GuestError&&e.code==='guest_expired'){closed=true;onExit(guestProblem('guest_expired'));return;}setStale(true);}
+   finally{inFlight=false;}
   };
   void refresh();
+  const expiry=window.setTimeout(expire,Math.max(0,expiresAt-Date.now()));
   const timer=window.setInterval(()=>void refresh(),REFRESH_MS);
-  const wake=()=>{setOnline(navigator.onLine);void refresh();};
+  const wake=()=>{setOnline(navigator.onLine);if(!navigator.onLine){setStale(true);setSelectedId(null);}void refresh();};
   window.addEventListener('online',wake);window.addEventListener('offline',wake);window.addEventListener('focus',wake);document.addEventListener('visibilitychange',wake);
-  return()=>{alive=false;clearInterval(timer);window.removeEventListener('online',wake);window.removeEventListener('offline',wake);window.removeEventListener('focus',wake);document.removeEventListener('visibilitychange',wake);};
- },[token]);
+  return()=>{alive=false;clearInterval(timer);clearTimeout(expiry);window.removeEventListener('online',wake);window.removeEventListener('offline',wake);window.removeEventListener('focus',wake);document.removeEventListener('visibilitychange',wake);};
+ },[token,expiresAt]);
  useEffect(()=>()=>{if(watch.current!==null)navigator.geolocation.clearWatch(watch.current);},[]);
  useEffect(()=>{if(!toast)return;const t=setTimeout(()=>setToast(''),7000);return()=>clearTimeout(t);},[toast]);
  useEffect(()=>{
@@ -104,7 +113,7 @@ export function GuestHunt({token,initial,initialPositionId,onExit}:Props){
   const scope=new URL(import.meta.env.BASE_URL,location.href);
   controller.postMessage({type:'CACHE_APP_SHELL',urls:[scope.href,new URL('data/boundary.geojson',scope).href,new URL('data/wmts.xml',scope).href,...performance.getEntriesByType('resource').map(entry=>entry.name)]});
   setOffline({completed:0,failed:0,total:urls.length,done:false});
-  controller.postMessage({type:'CACHE_MAP_PACKAGE',urls,name:snapshot.hunt.title,base});
+  controller.postMessage({type:'CACHE_MAP_PACKAGE',urls,name:'Jahiala',base});
  }
  const open=(next:Sheet)=>{setSelectedId(null);setSheet(current=>current===next?null:next);};
  const meters=(value:number)=>value<1000?Math.round(value)+' m':(value/1000).toFixed(1)+' km';
@@ -142,7 +151,7 @@ export function GuestHunt({token,initial,initialPositionId,onExit}:Props){
    </>:<>
     <h2>{snapshot.positions.length?'Vali oma nimi':'Paigutus puudub'}</h2>
     {stale&&<p role="alert" className="notice">Paigutuse uuendamine ebaõnnestus. Kontrolli võrguühendust; proovin automaatselt uuesti.</p>}
-    {!snapshot.positions.length&&<p className="muted">Jahijuht ei ole selles ajus veel kedagi kaardile paigutanud. Vaade uueneb ise.</p>}
+    {!snapshot.positions.length&&<p className="muted">{online&&!stale?'Jahijuht ei ole selles ajus veel kedagi kaardile paigutanud. Vaade uueneb ise.':'Teiste osalejate paigutust näed võrguühenduse taastudes.'}</p>}
     <div className="guest-list">{snapshot.positions.map(p=><button type="button" key={p.id} className={isDriver(p.role)?'is-driver':undefined} aria-pressed={p.id===myId} onClick={()=>{setMyId(p.id);setSheet(null);}}><strong>K{p.number}</strong><span>{p.name}</span><small>{p.id===myId?'✓ Minu '+placeWord(p.role):roleLabel(p.role)}</small></button>)}</div>
    </>}
   </section>}
