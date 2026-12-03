@@ -9,7 +9,7 @@ const LEGACY_KEY='parnjoe-jahikood-v1';
 
 export function clearLegacyGuestSession(storage:Store){try{storage.removeItem(LEGACY_KEY);}catch{/* Salvestusruum pole saadaval. */}}
 
-export function validCode(value:string){return /^(?:[0-9]{4}|[0-9]{10})$/.test(value);}
+export function validCode(value:string){return /^[0-9]{4}$/.test(value);}
 function validPoint(value:unknown):value is [number,number]{return Array.isArray(value)&&value.length===2&&value.every(Number.isFinite)&&Math.abs(value[0])<=180&&Math.abs(value[1])<=90;}
 /** Serveri vastust ei usaldata pimesi: vigased read jäetakse kaardilt välja. */
 export function cleanSnapshot(value:unknown):GuestSnapshot|null{
@@ -46,7 +46,7 @@ export function compassWord(bearing:number){
 export function guestProblem(code:string|undefined){
  if(code==='invalid_code')return 'Kood on vale või aegunud. Küsi jahijuhilt kehtiv kood.';
  if(code==='over_request_rate_limit')return 'Sellest seadmest tehti liiga palju katseid. Oota 15 minutit ja proovi uuesti.';
- if(code==='temporarily_locked')return 'Vanade koodide sisenemine on ajutiselt piiratud. Küsi jahijuhilt uut jahikoodi.';
+ if(code==='temporarily_locked')return 'Jahikoodiga sisenemine on ajutiselt piiratud. Proovi hiljem uuesti.';
  if(code==='guest_expired')return 'Jahikood on aegunud või jaht on lõpetatud.';
  return 'Ühendus ebaõnnestus. Kontrolli võrku ja proovi uuesti.';
 }

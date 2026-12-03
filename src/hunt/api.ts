@@ -189,6 +189,11 @@ export async function createHuntAccessCode(huntId:string):Promise<HuntAccessCode
  const {data,error}=await db.rpc('create_hunt_access_code',{target_hunt_id:huntId});
  if(error)throw error;return data as HuntAccessCode;
 }
+export async function setHuntAccessCode(huntId:string,chosenCode:string):Promise<HuntAccessCode>{
+ if(!db)throw new Error('Andmebaasi ühendus puudub.');
+ const {data,error}=await db.rpc('set_hunt_access_code',{target_hunt_id:huntId,chosen_code:chosenCode});
+ if(error)throw error;return data as HuntAccessCode;
+}
 export async function revokeHuntAccessCode(huntId:string){
  if(!db)throw new Error('Andmebaasi ühendus puudub.');
  const {error}=await db.rpc('revoke_hunt_access_code',{target_hunt_id:huntId});

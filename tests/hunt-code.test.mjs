@@ -90,7 +90,7 @@ test('guest device storage drops expired sessions and malformed rows',()=>{
  assert.equal(readGuestSession(store,Date.parse(view.expires_at)+1),null);assert.equal(store.getItem('parnjoe-jahikood-v2'),null);
  assert.match(guestProblem('invalid_code'),/vale või aegunud/);
  assert.match(guestProblem('over_request_rate_limit'),/seadmest.*15 minutit/);
- assert.match(guestProblem('temporarily_locked'),/vanade koodide.*jahijuhilt/i);
+ assert.match(guestProblem('temporarily_locked'),/sisenemine on ajutiselt piiratud/i);
  assert.notEqual(guestProblem('temporarily_locked'),guestProblem('over_request_rate_limit'));
 });
 
@@ -111,7 +111,7 @@ test('database: only hunt managers mint codes; guests get a throttled, name-shor
  await assert.rejects(as(leader,'select public.hunt_guest_snapshot($1)',[hunt]),/permission denied/);
 
  const first=(await as(leader,'select public.create_hunt_access_code($1) as c',[hunt])).rows[0].c;
- assert.match(first.code,/^[0-9]{10}$/);
+ assert.match(first.code,/^[0-9]{4}$/);
  assert.equal((await as(leader,'select public.get_hunt_access_code($1) as c',[hunt])).rows[0].c.code,first.code);
  const second=(await as(leader,'select public.create_hunt_access_code($1) as c',[hunt])).rows[0].c;
  assert.equal((await db.query('select count(*)::int as n from hunt_access_codes where revoked_at is null')).rows[0].n,1);
@@ -125,18 +125,13 @@ test('database: only hunt managers mint codes; guests get a throttled, name-shor
  assert.deepEqual(snapshot.positions[0].coordinates,[24.9,58.6]);
  assert.doesNotMatch(JSON.stringify(snapshot),/Maasikas|user_id|email/);
 
- const legacyHunt='00000000-0000-0000-0000-000000000011';
- await db.query("insert into hunts(id,title,leader_id,status) values($1,'Vana jaht',$2,'planned')",[legacyHunt,leader]);
- await db.query("insert into hunt_access_codes(hunt_id,code,created_by,expires_at) values($1,'0472',$2,now()+interval '1 hour')",[legacyHunt,leader]);
- assert.equal((await redeem('0472',ip2)).status,'ok','previously issued codes still work');
- await db.exec("update hunt_code_limits set attempts=60,expires_at=now()+interval '1 hour' where bucket='global'");
- assert.equal((await redeem('0472',ip2)).status,'locked','legacy code keeps its existing protection');
- assert.equal((await redeem(second.code,ip2)).status,'ok','legacy protection does not block the new code');
- const wrong=second.code==='0000000000'?'0000000001':'0000000000';
+ const wrong=second.code==='0000'?'0001':'0000';
  for(let i=0;i<5;i++)assert.equal((await redeem(wrong)).status,'invalid');
- assert.equal((await redeem(second.code)).status,'throttled','new codes still enforce per-address quotas');
- assert.equal((await redeem(second.code,ip2)).status,'ok','other addresses stay unaffected');
- assert.equal((await db.query("select attempts from hunt_code_limits where bucket='global'")).rows[0].attempts,61,'new codes do not modify the legacy counter');
+ assert.equal((await redeem(second.code)).status,'throttled');
+ assert.equal((await redeem(second.code,ip2)).status,'ok');
+ await db.exec("update hunt_code_limits set attempts=60,expires_at=now()+interval '1 hour' where bucket='global'");
+ assert.equal((await redeem(second.code,ip2)).status,'locked','four-digit access keeps its existing shared throttle');
+ await db.exec('delete from hunt_code_limits');
 
  await as(leader,'select public.revoke_hunt_access_code($1)',[hunt]);
  assert.equal((await redeem(second.code,ip2)).status,'invalid');
