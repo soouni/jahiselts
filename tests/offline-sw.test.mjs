@@ -7,7 +7,7 @@ const app=['App.tsx','Root.tsx','main.tsx'].map(file=>readFileSync(new URL('../s
 
 test('first successful visit sends the loaded app shell to the service worker',()=>{
  assert.match(app,/performance\.getEntriesByType\('resource'\)/);
- assert.match(app,/type:'CACHE_APP_SHELL'/);
+ assert.match(app,/type:\s*'CACHE_APP_SHELL'/);
  assert.match(worker,/type==='CACHE_APP_SHELL'/);
  assert.match(worker,/Promise\.allSettled\(urls\.map\(url=>cache\.add/);
  assert.match(worker,/'OFFLINE_SHELL_READY'/);
