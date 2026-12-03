@@ -16,7 +16,7 @@ test('admin and owner can select a code without overwriting an active code on an
   const current=async (hunt)=>(await as(admin,'select public.get_hunt_access_code($1) as c',[hunt])).rows[0].c;
   await assert.rejects(pick(leader,a,'0492'),e=>e.code==='42501');
   await assert.rejects(pick(inactive,a,'0492'),e=>e.code==='42501');
-  for(const bad of ['12','1234','1234567890'])await assert.rejects(pick(admin,a,bad),e=>e.code==='22023');
+  for(const bad of [null,'12','1234','0001','1212','1230','1234567890'])await assert.rejects(pick(admin,a,bad),e=>e.code==='22023');
   const first=await pick(admin,a,'0492');
   assert.equal(first.code,'0492');
   assert.ok(Date.parse(first.expires_at)>Date.now());
@@ -28,6 +28,13 @@ test('admin and owner can select a code without overwriting an active code on an
   assert.equal((await current(a)).code,'6427');
   await as(admin,'select public.revoke_hunt_access_code($1)',[a]);
   assert.equal(await current(a),null);
+  const generated=(await as(leader,'select public.create_hunt_access_code($1) as c',[a])).rows[0].c;
+  assert.match(generated.code,/^[0-9]{4}$/);
+  assert.equal((await current(a)).code,generated.code);
+  await assert.rejects(as(admin,'select hunt_private.save_hunt_access_code($1,$2)',[a,'0492']),e=>e.code==='42501');
+  await db.query("update hunts set status='finished' where id=$1",[a]);
+  await assert.rejects(pick(admin,a,'0492'),e=>e.code==='22023');
+  await assert.rejects(as(admin,'select public.create_hunt_access_code($1)',[a]),e=>e.code==='42501');
   const permissions=(await db.query("select has_function_privilege('anon','public.set_hunt_access_code(uuid,text)','execute') as anon")).rows[0];
   assert.equal(permissions.anon,false);
  }finally{await db.close();}
