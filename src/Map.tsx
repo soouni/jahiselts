@@ -17,8 +17,8 @@ import {lengthLabel} from './measurement';
 import type {OfficialPlace} from './gazetteerSearch';
 import type WMTS from 'ol/source/WMTS';import VectorSource from 'ol/source/Vector';import VectorLayer from 'ol/layer/Vector';import TileLayer from 'ol/layer/Tile';
 import {createBasemapSource} from './basemaps';
-import {mapColor,colorOutline,mapWidth} from './mapColors';
-import {Fill,Stroke,Style,Circle as CircleStyle,RegularShape,Text,Icon} from 'ol/style';import {Draw,Modify,DragPan} from 'ol/interaction';import {defaults as defaultControls} from 'ol/control';import {fromLonLat,toLonLat,transform,get as getProjection} from 'ol/proj';import {register} from 'ol/proj/proj4';import proj4 from 'proj4';import Point from 'ol/geom/Point';import Polygon from 'ol/geom/Polygon';import Circle from 'ol/geom/Circle';import {getPointResolution} from 'ol/proj';
+import {colorOutline} from './mapColors';
+import {Fill,Stroke,Style,Circle as CircleStyle,RegularShape,Text,Icon} from 'ol/style';import {Draw,Modify,DragPan} from 'ol/interaction';import {defaults as defaultControls} from 'ol/control';import {fromLonLat,toLonLat,transform,get as getProjection} from 'ol/proj';import Point from 'ol/geom/Point';import Polygon from 'ol/geom/Polygon';import Circle from 'ol/geom/Circle';import {getPointResolution} from 'ol/proj';
 import type {Entry,Geometry,Kind} from './types';import 'ol/ol.css';
 import './projection';
 const format=new GeoJSON();
@@ -107,7 +107,7 @@ viewport.addEventListener('pointerdown',down,true);
 viewport.addEventListener('pointermove',move,true);
 viewport.addEventListener('pointerup',end,true);
 viewport.addEventListener('pointercancel',end,true);
-m.on('singleclick',ev=>{if(suppressClick){suppressClick=false;return;}if(callbacks.current.drawing||callbacks.current.measuring)return;if(callbacks.current.huntMode){if(callbacks.current.huntMoving){const c=toLonLat(ev.coordinate);callbacks.current.onHuntPlace([c[0],c[1]]);return;}const resolution=m.getView().getResolution()||1;
+m.on('singleclick',ev=>{if(suppressClick){suppressClick=false;return;}if(callbacks.current.drawing||callbacks.current.measuring)return;if(callbacks.current.huntMode){if(callbacks.current.huntMoving){const c=toLonLat(ev.coordinate);callbacks.current.onHuntPlace([c[0],c[1]]);return;}
 const candidates=huntSource.current.getFeatures().map(feature=>{
  const pixel=m.getPixelFromCoordinate((feature.getGeometry() as Point).getCoordinates());
  return {id:feature.get('huntPositionId') as string,distance:Math.hypot(pixel[0]-ev.pixel[0],pixel[1]-ev.pixel[1])};
