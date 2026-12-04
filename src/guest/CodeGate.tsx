@@ -11,23 +11,30 @@ export function CodeGate({notice='',onGuest,onLogin,onPublicMap}:Props){
  // Fookus tagasi alles siis, kui väli pole enam keelatud: `disabled` väljale fookust ei saa.
  useEffect(()=>{if(!busy&&error)input.current?.focus();},[busy,error]);
  async function submit(value:string){
-  if(busy||!validCode(value))return;
+  if(busy||!guestAvailable||!validCode(value))return;
   setBusy(true);setError('');
   try{const result=await redeemHuntCode(value);onGuest(result.token,result.snapshot);}
   catch(e){const problem=e instanceof GuestError?e.code:undefined;setError(guestProblem(problem));if(problem==='invalid_code')setCode('');}
   finally{setBusy(false);}
  }
- function change(value:string){setCode(value.replace(/\D/g,''));}
+ function change(value:string){
+  const digits=value.replace(/\D/g,'');
+  if(digits.length<=4)setCode(digits);
+ }
  return <main className="code-gate">
   <form className="code-gate-card" onSubmit={(e:FormEvent)=>{e.preventDefault();void submit(code);}}>
    <div className="code-gate-brand"><div className="brandicon"><Trees size={26}/></div><div><strong>Pärnjõe</strong><span>JAHISELTSI KAART</span></div></div>
-   <h1>Sisesta jahikood</h1>
-   <p className="muted">Sisesta jahijuhilt saadud neljakohaline kood.</p>
+   <h1 id="code-gate-heading">Sisesta neljakohaline kood</h1>
    {notice&&<p className="notice" role="status">{notice}</p>}
-   <label className="code-gate-field"><span>Jahikood</span><input ref={input} autoFocus inputMode="numeric" pattern="[0-9]{4}" autoComplete="one-time-code" aria-describedby={error?'code-gate-error':undefined} aria-invalid={Boolean(error)} disabled={busy||!guestAvailable} value={code} onChange={e=>change(e.target.value)} placeholder="Jahikood"/></label>
+   <div className="code-gate-field">
+    {[0,1,2,3].map(i=><span key={i} aria-hidden="true" data-current={i===Math.min(code.length,3)?'':undefined}>{code[i]}</span>)}
+    <input ref={input} autoFocus inputMode="numeric" pattern="[0-9]{4}" autoComplete="one-time-code"
+     aria-labelledby="code-gate-heading" aria-describedby={error?'code-gate-error':undefined}
+     aria-invalid={Boolean(error)} disabled={busy||!guestAvailable} value={code} onChange={e=>change(e.target.value)}/>
+   </div>
    {error&&<p id="code-gate-error" className="notice" role="alert">{error}</p>}
-   {!guestAvailable&&<p className="notice">Jahikoodiga sisenemine ei ole veel andmebaasiga ühendatud.</p>}
-   <button className="primary full" disabled={busy||!validCode(code)}>{busy?<LoaderCircle className="spin"/>:<KeyRound size={18}/>} Ava külalisvaade</button>
+   {!guestAvailable&&<p className="notice">Koodiga sisenemine pole praegu saadaval.</p>}
+   <button className="primary full" disabled={busy||!guestAvailable||!validCode(code)}>{busy?<LoaderCircle className="spin"/>:<KeyRound size={18}/>} Ava külalisvaade</button>
    <div className="code-gate-links">
     <button type="button" className="subtle" onClick={onLogin}><LogIn size={16}/> Jahijuht või admin: logi sisse</button>
     <button type="button" className="subtle" onClick={onPublicMap}><MapPinned size={16}/> Vaata avalikku jahiala kaarti</button>

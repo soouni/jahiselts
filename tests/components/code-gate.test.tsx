@@ -12,13 +12,21 @@ const {CodeGate}=await import('../../src/guest/CodeGate');
 const {GuestError}=await import('../../src/guest/api');
 
 const setup=()=>{const handlers={onGuest:vi.fn(),onLogin:vi.fn(),onPublicMap:vi.fn()};render(<CodeGate {...handlers}/>);return handlers;};
-const input=()=>screen.getByLabelText('Jahikood') as HTMLInputElement;
+const input=()=>screen.getByRole('textbox',{name:'Sisesta neljakohaline kood'}) as HTMLInputElement;
+const slots=()=>Array.from(input().parentElement!.querySelectorAll('span'),slot=>slot.textContent);
 afterEach(()=>{cleanup();redeem.mockReset();});
 
 describe('CodeGate',()=>{
  it('keeps only digits and disables incomplete codes',()=>{
   setup();
-  fireEvent.change(input(),{target:{value:'1a2'}});
+  expect(slots()).toEqual(['','','','']);
+  expect(input().inputMode).toBe('numeric');
+  for(const [typed,shown] of [['1',['1','','','']],['1a2',['1','2','','']],['123',['1','2','3','']],['12',['1','2','','']]] as const){
+   fireEvent.change(input(),{target:{value:typed}});
+   expect(slots()).toEqual(shown);
+  }
+  expect(input().value).toBe('12');
+  fireEvent.change(input(),{target:{value:'12345'}});
   expect(input().value).toBe('12');
   expect((screen.getByRole('button',{name:/Ava külalisvaade/}) as HTMLButtonElement).disabled).toBe(true);
   expect(redeem).not.toHaveBeenCalled();
@@ -27,6 +35,7 @@ describe('CodeGate',()=>{
   redeem.mockResolvedValue({token:'v1.test',snapshot});
   const h=setup();
   fireEvent.change(input(),{target:{value:'04 82'}});
+  expect(slots()).toEqual(['0','4','8','2']);
   expect(redeem).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button',{name:/Ava külalisvaade/}));
   await waitFor(()=>expect(h.onGuest).toHaveBeenCalledWith('v1.test',snapshot));
@@ -38,7 +47,7 @@ describe('CodeGate',()=>{
   fireEvent.change(input(),{target:{value:'1357'}});fireEvent.click(screen.getByRole('button',{name:/Ava külalisvaade/}));
   const alert=await screen.findByRole('alert');
   expect(alert.textContent).toMatch(/vale või aegunud/);
-  expect(input().value).toBe('');expect(input().getAttribute('aria-invalid')).toBe('true');
+  expect(input().value).toBe('');expect(slots()).toEqual(['','','','']);expect(input().getAttribute('aria-invalid')).toBe('true');
   expect(h.onGuest).not.toHaveBeenCalled();
  });
  it('tells a device lock apart from a legacy-code lock',async()=>{
