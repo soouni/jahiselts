@@ -1,5 +1,6 @@
 import clubLogo from './assets/parnjoe-jahiselts.webp';
 import { Modal, Field, ToastContext } from './ui/Modal';
+import { MemberDetailsForm } from './ui/MemberDetailsForm';
 import { icons } from './ui/kindIcons';
 import { composeHuntMarkers } from './hunt/composeMarkers';
 import { matchingParticipant } from './hunt/roster';
@@ -227,6 +228,7 @@ export function App({ startLogin = false, onCodeEntry }: { startLogin?: boolean;
     [gps, setGps] = useState<{ coords: number[]; accuracy: number; at: number } | null>(null),
     [locating, setLocating] = useState(false),
     [members, setMembers] = useState<Member[]>([]),
+    [editingMember, setEditingMember] = useState<Member | null>(null),
     [trash, setTrash] = useState<Entry[]>([]),
     [email, setEmail] = useState(''),
     [otp, setOtp] = useState(''),
@@ -1299,6 +1301,7 @@ export function App({ startLogin = false, onCodeEntry }: { startLogin?: boolean;
   }
   async function admin() {
     setPanel('admin');
+    setEditingMember(null);
     if (!db) return;
     setBusy(true);
     try {
@@ -1325,6 +1328,25 @@ export function App({ startLogin = false, onCodeEntry }: { startLogin?: boolean;
       setInvite({ email: '', name: '', role: 'member' });
       await admin();
       show('Kasutaja õigused salvestatud.');
+    } catch (e) {
+      show(errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function saveMemberDetails(target: Member, name: string, email: string) {
+    if (!db || busy || member?.role !== 'owner') return;
+    setBusy(true);
+    try {
+      const { error } = await db.rpc('owner_edit_member', {
+        current_email: target.email,
+        expected_user_id: target.user_id,
+        new_name: name,
+        new_email: email,
+      });
+      if (error) throw error;
+      await admin();
+      show('Liikme andmed salvestatud.');
     } catch (e) {
       show(errorMessage(e));
     } finally {
@@ -3163,7 +3185,18 @@ export function App({ startLogin = false, onCodeEntry }: { startLogin?: boolean;
             </button>
           </Modal>
         )}
-        {panel === 'admin' && (member?.role === 'owner' || member?.role === 'admin') && (
+        {panel === 'admin' && member?.role === 'owner' && editingMember && (
+          <Modal title="Muuda liikme andmeid" onClose={() => setEditingMember(null)}>
+            <MemberDetailsForm
+              key={editingMember.email}
+              member={editingMember}
+              busy={busy}
+              onSave={(name, email) => void saveMemberDetails(editingMember, name, email)}
+              onCancel={() => setEditingMember(null)}
+            />
+          </Modal>
+        )}
+        {panel === 'admin' && (member?.role === 'admin' || (member?.role === 'owner' && !editingMember)) && (
           <Modal title="Seltsi haldus" onClose={() => setPanel('account')}>
             <h3>Vaatajale nähtavad kihid</h3>
             <p className="muted">
@@ -3181,7 +3214,12 @@ export function App({ startLogin = false, onCodeEntry }: { startLogin?: boolean;
               <div className="memberrow" key={m.email}>
                 <div>
                   <strong>{m.display_name}</strong>
-                  <small>{m.email}</small>
+                  <small>{m.contact_email ?? m.email}</small>
+                  {member.role === 'owner' && m.role !== 'owner' && m.contact_email !== undefined && (
+                    <button type="button" className="subtle" disabled={busy} onClick={() => setEditingMember(m)}>
+                      Muuda andmeid
+                    </button>
+                  )}
                 </div>
                 <select
                   aria-label={m.display_name + ' roll'}
