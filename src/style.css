@@ -178,7 +178,7 @@ a.menurow:hover{background:var(--soft)}
 /* Jahikood: avalehe koodiväli, külalise jahivaade ja jahijuhi koodipaneel. */
 .code-gate{min-height:100dvh;height:auto;display:grid;place-items:center;padding:24px 16px calc(24px + env(safe-area-inset-bottom));background:#e9eee7;overflow:auto}
 .code-gate-card{width:min(420px,100%);padding:26px 22px;background:#fff;border-radius:20px;box-shadow:var(--shadow)}
-.code-gate-card h1{margin:22px 0 6px;font-size:26px;line-height:1.2}
+.code-gate-card h1{margin:22px 0 6px;font-size:26px;line-height:1.2;text-align:center}
 .code-gate-brand{display:flex;justify-content:center}
 .brand-logo{display:block;flex:none;object-fit:contain}
 .code-gate-field{position:relative;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;max-width:280px;margin:18px auto}
