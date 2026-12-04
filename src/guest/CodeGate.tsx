@@ -33,7 +33,7 @@ export function CodeGate({notice='',onGuest,onLogin,onPublicMap}:Props){
  }
  return <main className="code-gate">
   <form className="code-gate-card" onSubmit={(e:FormEvent)=>{e.preventDefault();void submit(code);}}>
-   <div className="code-gate-brand"><img src={clubLogo} width={54} height={60} alt=""/><div><strong>Pärnjõe</strong><span>JAHISELTSI KAART</span></div></div>
+   <div className="code-gate-brand"><img src={clubLogo} width={54} height={60} alt="Pärnjõe Jahiselts"/></div>
    <h1 id="code-gate-heading">Sisesta neljakohaline kood</h1>
    {notice&&<p className="notice" role="status">{notice}</p>}
    <div className="code-gate-field">

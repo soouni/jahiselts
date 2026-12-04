@@ -1,3 +1,4 @@
+import clubLogo from './assets/parnjoe-jahiselts.webp';
 import { Modal, Field, ToastContext } from './ui/Modal';
 import { icons } from './ui/kindIcons';
 import { composeHuntMarkers } from './hunt/composeMarkers';
@@ -1446,9 +1447,7 @@ export function App({ startLogin = false, onCodeEntry }: { startLogin?: boolean;
               setOverviewCollapsed(false);
             }}
           >
-            <div className="brandicon">
-              <Trees size={26} />
-            </div>
+            <img className="brand-logo" src={clubLogo} width={42} height={46} alt="" />
             <div>
               <strong>Pärnjõe</strong>
               <span>JAHISELTSI KAART</span>
