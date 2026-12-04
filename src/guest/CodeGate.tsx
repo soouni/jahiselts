@@ -1,5 +1,6 @@
 import {useEffect,useRef,useState,type FormEvent,type MouseEvent} from 'react';
-import {KeyRound,LoaderCircle,LogIn,MapPinned,Trees} from 'lucide-react';
+import {KeyRound,LoaderCircle,LogIn,MapPinned} from 'lucide-react';
+import clubLogo from '../assets/parnjoe-jahiselts.webp';
 import {GuestError,guestAvailable,redeemHuntCode} from './api';
 import {guestProblem,validCode,type GuestSnapshot} from './session';
 
@@ -32,7 +33,7 @@ export function CodeGate({notice='',onGuest,onLogin,onPublicMap}:Props){
  }
  return <main className="code-gate">
   <form className="code-gate-card" onSubmit={(e:FormEvent)=>{e.preventDefault();void submit(code);}}>
-   <div className="code-gate-brand"><div className="brandicon"><Trees size={26}/></div><div><strong>Pärnjõe</strong><span>JAHISELTSI KAART</span></div></div>
+   <div className="code-gate-brand"><img src={clubLogo} width={54} height={60} alt=""/><div><strong>Pärnjõe</strong><span>JAHISELTSI KAART</span></div></div>
    <h1 id="code-gate-heading">Sisesta neljakohaline kood</h1>
    {notice&&<p className="notice" role="status">{notice}</p>}
    <div className="code-gate-field">

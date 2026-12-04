@@ -17,6 +17,13 @@ const slots=()=>Array.from(input().parentElement!.querySelectorAll('span'),slot=
 afterEach(()=>{cleanup();redeem.mockReset();});
 
 describe('CodeGate',()=>{
+ it('shows the club crest in the sign-in header',()=>{
+  setup();
+  const logo=document.querySelector<HTMLImageElement>('.code-gate-brand img');
+  expect(logo?.getAttribute('src')).toMatch(/parnjoe-jahiselts\.webp$/);
+  expect(logo?.alt).toBe('');
+ });
+
  it('keeps only digits and disables incomplete codes',()=>{
   setup();
   expect(slots()).toEqual(['','','','']);
