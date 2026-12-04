@@ -31,6 +31,29 @@ describe('CodeGate',()=>{
   expect((screen.getByRole('button',{name:/Ava külalisvaade/}) as HTMLButtonElement).disabled).toBe(true);
   expect(redeem).not.toHaveBeenCalled();
  });
+ it.each([[35,'','9137'],[85,'0','0937'],[135,'04','0497'],[185,'048','0489']])(
+  'restarts from the tapped slot at x=%s without changing earlier digits',
+  (clientX,prefix,replacement)=>{
+   setup();
+   const field=input();
+   vi.spyOn(field,'getBoundingClientRect').mockReturnValue(new DOMRect(10,0,200,50));
+   fireEvent.change(field,{target:{value:'0482'}});
+   fireEvent.click(field,{clientX,detail:1});
+   expect(field.value).toBe(prefix);
+   expect(field.selectionStart).toBe(prefix.length);
+   expect(slots().join('')).toBe(prefix);
+   fireEvent.change(field,{target:{value:replacement}});
+   expect(slots()).toEqual(replacement.split(''));
+   expect(redeem).not.toHaveBeenCalled();
+  },
+ );
+ it('does not erase digits when a click has no pointer position',()=>{
+  setup();
+  const field=input();
+  fireEvent.change(field,{target:{value:'0482'}});
+  fireEvent.click(field);
+  expect(field.value).toBe('0482');
+ });
  it('opens on submit for four digits, preserving the leading zero',async()=>{
   redeem.mockResolvedValue({token:'v1.test',snapshot});
   const h=setup();
