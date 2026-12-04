@@ -7,6 +7,7 @@ import { matchingParticipant } from './hunt/roster';
 import { offlineMapMessage } from './offlineSummary';
 import { nearestEntryLabel } from './nearest';
 import { WeatherPanel } from './WeatherPanel';
+import { MapWindSlider, useMapWindForecast } from './ui/MapWindForecast';
 import { parnjoeWindUrl, windIsCurrent, type WindReading } from './hunt/wind';
 import { PersonalNavigation } from './hunt/PersonalNavigation';
 import { clearParking } from './hunt/parking';
@@ -295,6 +296,8 @@ export function App({ startLogin = false, onCodeEntry }: { startLogin?: boolean;
     const mine = huntPeopleList.find((p) => p.user_id === fieldUserId);
     return mine ? huntPositionList.find((p) => p.assigned_participant_id === mine.id) || null : null;
   }, [huntPeopleList, huntPositionList, fieldUserId]);
+  const [mapWindEnabled, setMapWindEnabled] = useState(false);
+  const mapWind = useMapWindForecast(!huntMode && mapWindEnabled, isOnline);
   const [windEnabled, setWindEnabled] = useState(false);
   useEffect(() => {
     if (!huntMode) setWindEnabled(false);
@@ -1400,7 +1403,12 @@ export function App({ startLogin = false, onCodeEntry }: { startLogin?: boolean;
     <ToastContext.Provider value={toast}>
       <main
         className={
-          [measuring ? 'is-measuring' : '', overviewOpen ? 'overview-is-open' : '', huntMode ? 'hunt-active' : '']
+          [
+            measuring ? 'is-measuring' : '',
+            overviewOpen ? 'overview-is-open' : '',
+            huntMode ? 'hunt-active' : '',
+            !huntMode && mapWindEnabled && !drawing && !measuring ? 'map-wind-active' : '',
+          ]
             .filter(Boolean)
             .join(' ') || undefined
         }
@@ -1415,7 +1423,9 @@ export function App({ startLogin = false, onCodeEntry }: { startLogin?: boolean;
                   error: !isOnline ? 'Võrguühendus puudub. Tuuleandmeid ei saa uuendada.' : huntWindError,
                   now: gpsNow,
                 }
-              : undefined
+              : !huntMode && mapWindEnabled
+                ? { reading: mapWind.reading, error: '', now: mapWind.now }
+                : undefined
           }
           huntDriveArea={huntDriveArea}
           huntMarkers={huntMarkers}
@@ -2010,6 +2020,19 @@ export function App({ startLogin = false, onCodeEntry }: { startLogin?: boolean;
               <span className="tool-caption">Ilm</span>
             </button>
           )}
+          {!huntMode && (
+            <button
+              type="button"
+              className="hunt-round-button"
+              aria-label="Tuulesuund"
+              title="Tuulesuund ja tunniprognoos"
+              aria-pressed={mapWindEnabled}
+              onClick={() => setMapWindEnabled((value) => !value)}
+            >
+              <Wind />
+              <span className="tool-caption">Tuulesuund</span>
+            </button>
+          )}
           {huntMode && (
             <>
               <button
@@ -2231,6 +2254,7 @@ export function App({ startLogin = false, onCodeEntry }: { startLogin?: boolean;
         )}
         {!drawing && !measuring && !huntMode && (
           <MapActionDock
+            forecastControl={mapWindEnabled ? <MapWindSlider forecast={mapWind} /> : undefined}
             canAdd={Boolean(member && member.role !== 'viewer')}
             locating={locating}
             filtersActive={Boolean(member && (filters.species || filters.freshness || filters.period !== '30'))}

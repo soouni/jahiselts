@@ -225,3 +225,10 @@ a.menurow:hover{background:var(--soft)}
 .hunt-access-code-custom{display:flex;flex-wrap:wrap;gap:8px;align-items:end;margin-top:12px}
 .hunt-access-code-custom label{display:grid;gap:4px}
 .hunt-access-code-custom input{min-height:44px;width:10ch;text-align:center;font-size:16px}
+
+.map-wind-slider{position:absolute;bottom:calc(100% + 8px);inset-inline:0;padding:9px 12px;border:1px solid #e5eae2;border-radius:14px;background:white;color:var(--ink);box-shadow:var(--shadow);font-size:13px}
+.map-wind-slider>div{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+.map-wind-slider input{display:block;width:100%;height:28px;margin:0;accent-color:var(--ink);cursor:pointer}
+.map-wind-slider small{color:var(--muted)}
+.map-wind-slider a{color:var(--muted);font-size:11px}
+.map-wind-active .gpsstatus{bottom:calc(244px + env(safe-area-inset-bottom))}

@@ -1,9 +1,11 @@
+import type {ReactNode} from 'react';
 import {Layers,LoaderCircle,LocateFixed,Navigation,Plus,Ruler,Search,Users} from 'lucide-react';
 
 type MapActionDockProps={
  canAdd:boolean;
  locating:boolean;
  filtersActive:boolean;
+ forecastControl?:ReactNode;
  onSearch:()=>void;
  onContent:()=>void;
  onAdd:()=>void;
@@ -11,8 +13,9 @@ type MapActionDockProps={
  onMeasure:()=>void;
 };
 
-export function MapActionDock({canAdd,locating,filtersActive,onSearch,onContent,onAdd,onLocate,onMeasure}:MapActionDockProps){
+export function MapActionDock({canAdd,locating,filtersActive,forecastControl,onSearch,onContent,onAdd,onLocate,onMeasure}:MapActionDockProps){
  return <nav className="bottomnav" aria-label="Kaardi tööriistad">
+  {forecastControl}
   <button onClick={onSearch}><Search/><span>Otsi</span></button>
   <button onClick={onContent}><Layers/><span>Sisu</span>{filtersActive&&<i/>}</button>
   {canAdd?<button className="add" onClick={onAdd}><Plus/><span>Lisa</span></button>:<button onClick={onLocate} disabled={locating}>{locating?<LoaderCircle className="spin"/>:<LocateFixed/>}<span>Asukoht</span></button>}
