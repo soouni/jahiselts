@@ -182,7 +182,7 @@ a.menurow:hover{background:var(--soft)}
 .code-gate-brand{display:flex;gap:12px;align-items:center}
 .code-gate-brand strong{display:block;font-size:18px}
 .code-gate-brand span{font-size:11px;letter-spacing:.08em;color:var(--muted)}
-.code-gate-field{position:relative;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;max-width:280px;margin:18px 0}
+.code-gate-field{position:relative;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;max-width:280px;margin:18px auto}
 .code-gate-field span{display:grid;place-items:center;aspect-ratio:1;border:2px solid #c6d6ce;border-radius:12px;background:#fff;color:var(--ink);font-size:clamp(22px,6vw,32px);font-weight:750;font-variant-numeric:tabular-nums}
 .code-gate-field:focus-within span[data-current]{border-color:#173e32;outline:2px solid #278154;outline-offset:1px}
 .code-gate-field input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:text;font-size:16px}
