@@ -25,7 +25,7 @@ describe('Root',()=>{
   getSession.mockResolvedValue({data:{session:null}});
   render(<Root/>);
   expect(localStorage.getItem('parnjoe-jahikood-v1')).toBeNull();
-  expect(await screen.findByRole('heading',{name:'Sisesta jahikood'})).toBeTruthy();
+  expect(await screen.findByRole('heading',{name:'Sisesta neljakohaline kood'})).toBeTruthy();
   expect(screen.queryByTestId('app')).toBeNull();
  });
  it('goes straight to the account app when a session exists',async()=>{
@@ -38,7 +38,7 @@ describe('Root',()=>{
   getSession.mockResolvedValue({data:{session:null}});
   render(<Root/>);
   await waitFor(()=>expect(screen.getByText(/Laupäevane jaht/)).toBeTruthy());
-  expect(screen.queryByRole('heading',{name:'Sisesta jahikood'})).toBeNull();
+  expect(screen.queryByRole('heading',{name:'Sisesta neljakohaline kood'})).toBeNull();
  });
  it('leaders reach the sign-in from the code entry',async()=>{
   getSession.mockResolvedValue({data:{session:null}});
