@@ -13,9 +13,28 @@ export function entryMapStyle(f:FeatureLike,res:number,selectedEntryId?:string){
  const kind=f.get('kind') as Kind,color=mapColor(kind,f.get('color')),named=kind==='area'||kind==='line';
  const width=mapWidth(kind,f.get('stroke_width')),house=kind==='place';
  const selected=selectedEntryId!==undefined&&f.get('entryId')===selectedEntryId,type=symbolType(f.get('objectType'));
- const size=placeSymbolSize(type,selected);
- const mainStyle=new Style({zIndex:selected?2:0,stroke:new Stroke({color,width,lineDash:kind==='sign'?[6,4]:undefined}),fill:new Fill({color:kind==='area'?color+'20':'rgba(124,72,148,.08)'}),image:house?(selected?selectedPointIcons[type]:pointIcons[type]):new CircleStyle({radius:kind==='observation'?8:7,fill:new Fill({color}),stroke:new Stroke({color:'#fff',width:selected?3:1})}),text:res<18?new Text({text:(kind==='sign'?'↟ ':kind==='observation'?'◉ ':'')+f.get('label'),offsetY:house?-(size/2+8):-18,font:'600 14px system-ui',fill:new Fill({color:'#162f28'}),stroke:new Stroke({color:'#fff',width:4})}):undefined});
- return named?[new Style({stroke:new Stroke({color:colorOutline(color),width:width+(selected?3:1.5)})}),mainStyle]:mainStyle;
+ const line=kind==='line',zIndex=selected?2:line?-1:0;
+ const name=f.get('label');
+ const text=name&&(selected||res<(line?8:18))?new Text({
+  text:(kind==='sign'?'↟ ':kind==='observation'?'◉ ':'')+name,
+  offsetY:house?-(placeSymbolSize(type,selected)/2+8):line?(selected?-12:-9):-18,
+  font:selected?'600 14px system-ui':line?'500 13px system-ui':'500 14px system-ui',
+  fill:new Fill({color:'#162f28'}),
+  stroke:selected?undefined:new Stroke({color:'rgba(255,255,255,.94)',width:2.4}),
+  backgroundFill:selected?new Fill({color:'#fff'}):undefined,
+  padding:selected?[3,6,3,6]:undefined,
+ }):undefined;
+ const mainStyle=new Style({
+  zIndex,text,
+  stroke:new Stroke({color,width,lineDash:kind==='sign'?[6,4]:undefined}),
+  fill:new Fill({color:kind==='area'?color+'20':'rgba(124,72,148,.08)'}),
+  image:house?(selected?selectedPointIcons[type]:pointIcons[type]):new CircleStyle({
+   radius:kind==='observation'?8:7,
+   fill:new Fill({color}),
+   stroke:new Stroke({color:'#fff',width:selected?3:1}),
+  }),
+ });
+ return named?[new Style({zIndex:zIndex-1,stroke:new Stroke({color:colorOutline(color),width:width+(selected?3:1.5)})}),mainStyle]:mainStyle;
 }
 const format=new GeoJSON();
 export function entryMapFeatures(entries:Entry[]):Feature[]{
