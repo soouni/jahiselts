@@ -43,3 +43,24 @@ test('planning receives the same permission-filtered entries as the main map',()
  assert.match(map,/entriesSource.current.addFeatures\(entryMapFeatures\(entries\)\)/);
  assert.match(map,/source:entriesSource.current,declutter:true,style:/);
 });
+
+test('place names outrank routes and selected labels stay visible at overview zoom',()=>{
+ const [landmark,route]=entryMapFeatures([
+  entry('Tiik','place','Point',[24.9,58.6]),
+  entry('Siht','line','LineString',[[24.9,58.6],[24.91,58.61]]),
+ ]);
+ const point=entryMapStyle(landmark,10);
+ const line=entryMapStyle(route,7)[1];
+ assert.equal(point.getText().getFont(),'500 14px system-ui');
+ assert.equal(point.getText().getStroke().getWidth(),2.4);
+ assert.equal(point.getText().getBackgroundFill(),null);
+ assert.equal(line.getText().getFont(),'500 13px system-ui');
+ assert.ok(point.getZIndex()>line.getZIndex());
+ assert.equal(entryMapStyle(route,8)[1].getText(),null);
+ assert.equal(entryMapStyle(landmark,18).getText(),null);
+ const selected=entryMapStyle(route,30,'Siht')[1];
+ assert.equal(selected.getText().getText(),'Siht');
+ assert.equal(selected.getText().getBackgroundFill().getColor(),'#fff');
+ assert.deepEqual(selected.getText().getPadding(),[3,6,3,6]);
+ assert.ok(selected.getZIndex()>point.getZIndex());
+});
