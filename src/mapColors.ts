@@ -16,7 +16,7 @@ export function mapColor(kind:Kind,value?:unknown){
 }
 export function colorOutline(color:string){
  const rgb=[1,3,5].map(i=>parseInt(color.slice(i,i+2),16));
- return rgb[0]*.299+rgb[1]*.587+rgb[2]*.114>145?'rgba(15,32,25,.95)':'rgba(255,255,255,.96)';
+ return rgb[0]*.299+rgb[1]*.587+rgb[2]*.114>145?'rgba(15,32,25,.70)':'rgba(255,255,255,.96)';
 }
 export function colorName(color:string){return objectPalette.find(c=>c.value===color)?.name||'Oma värv';}
 
