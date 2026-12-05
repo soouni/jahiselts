@@ -19,4 +19,11 @@ export const placeSymbols:Record<string,{color:string;path:string}>={
 };
 export const placeTypes=Object.keys(placeSymbols);
 export function symbolType(type:unknown){return typeof type==='string'&&placeSymbols[type]?type:'Orientiir';}
-export function symbolUrl(type:unknown){if(isWaterSymbol(type))return 'data:image/svg+xml;charset=utf-8,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32"><circle cx="16" cy="17" r="15" fill="#102e26" opacity=".25"/><circle cx="16" cy="15.5" r="14" fill="#1676b8" stroke="white" stroke-width="2"/><path d="M7 16q4.5-5 9 0t9 0" fill="none" stroke="white" stroke-width="2" stroke-linecap="round"/></svg>');const {color,path}=placeSymbols[symbolType(type)];return 'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32"><g fill="${color}" stroke="white" stroke-width="3" stroke-linejoin="round" paint-order="stroke fill">${path}</g></svg>`);}
+export function symbolUrl(type:unknown,selected=false){
+ const {color,path}=placeSymbols[symbolType(type)];
+ const outline=selected?4:2;
+ const shape=isWaterSymbol(type)
+  ? `<circle cx="16" cy="16" r="13.5" fill="${color}" stroke="white" stroke-width="${selected?3:1.5}"/><path d="M7 16q4.5-5 9 0t9 0" fill="none" stroke="white" stroke-width="2" stroke-linecap="round"/>`
+  : `<g fill="${color}" stroke="white" stroke-width="${outline}" stroke-linejoin="round" paint-order="stroke fill">${path}</g>`;
+ return 'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">${shape}</svg>`);
+}

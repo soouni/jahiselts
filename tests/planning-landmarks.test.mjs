@@ -20,9 +20,17 @@ test('planning landmarks preserve point symbols, line/area styling and projected
   const point=entryMapStyle(features[0],10);
   assert.equal(point.getImage().getSrc(),symbolUrl('Jahitorn'));
   assert.equal(point.getText().getText(),'Torn');
+  const selectedPoint=entryMapStyle(features[0],10,'Torn');
+  assert.equal(selectedPoint.getImage().getSrc(),symbolUrl('Jahitorn',true));
+  assert.notEqual(point.getImage().getSrc(),selectedPoint.getImage().getSrc());
+  const [observation]=entryMapFeatures([entry('Märk','observation','Point',[24.9,58.6])]);
+  assert.equal(entryMapStyle(observation,10).getImage().getStroke().getWidth(),1);
+  assert.equal(entryMapStyle(observation,10,'Märk').getImage().getStroke().getWidth(),3);
   const line=entryMapStyle(features[1],10);
   assert.equal(line.length,2);assert.equal(line[1].getStroke().getColor(),'#66E0FF');
   assert.equal(line[1].getStroke().getWidth(),2);
+  assert.equal(line[0].getStroke().getWidth(),3.5);
+  assert.equal(entryMapStyle(features[1],10,'Siht')[0].getStroke().getWidth(),5);
   assert.ok(entryMapStyle(features[2],10)[1].getFill());
  }finally{if(previous===undefined)delete globalThis.Image;else globalThis.Image=previous;}
 });
