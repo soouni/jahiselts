@@ -20,16 +20,20 @@ export function selectedParticipant(choice:AttendanceChoice,participants:HuntPer
 
 export function attendanceChoices(roster:RosterPerson[],members:ClubChoice[],participants:HuntPersonRow[],guests:GuestChoice[]){
  const confirmed:AttendanceChoice[]=[],unlinked:AttendanceChoice[]=[],namedGuests:AttendanceChoice[]=[];
- const memberIds=new Set(members.map(p=>p.user_id));
+ const memberMap=new Map(members.map(p=>[p.user_id,p]));
  const rosterAccounts=new Set(roster.flatMap(p=>p.user_id?[p.user_id]:[]));
  for(const person of roster){
   const choice={kind:'roster',person} as const;
-  if(person.user_id&&memberIds.has(person.user_id))confirmed.push(choice);
-  else if(!person.user_id||selectedParticipant(choice,participants))unlinked.push(choice);
+  const account=person.user_id?memberMap.get(person.user_id):undefined;
+  const category=account?.hunt_category??person.hunt_category;
+  if(person.user_id&&!account){if(selectedParticipant(choice,participants))unlinked.push(choice);continue;}
+  if(category==='guest')namedGuests.push(choice);
+  else if(category==='member'||account)confirmed.push(choice);
+  else unlinked.push(choice);
  }
- for(const person of members)if(!rosterAccounts.has(person.user_id))confirmed.push({kind:'member',person});
+ for(const person of members)if(!rosterAccounts.has(person.user_id))(person.hunt_category==='guest'?namedGuests:confirmed).push({kind:'member',person});
  // Preserve selected accounts no longer returned by the active-members query, for removal only.
- const historicalMembers=participants.filter(p=>p.user_id&&!rosterAccounts.has(p.user_id)&&!memberIds.has(p.user_id));
+ const historicalMembers=participants.filter(p=>p.user_id&&!rosterAccounts.has(p.user_id)&&!memberMap.has(p.user_id));
  for(const p of historicalMembers)unlinked.push({kind:'member',person:{user_id:p.user_id!,display_name:p.display_name}});
  const guestNames=new Map(guests.map(p=>[normalizedName(p.display_name),p]));
  for(const p of participants)if(!p.user_id&&!p.roster_id){

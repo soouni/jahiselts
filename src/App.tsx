@@ -1,6 +1,7 @@
 import clubLogo from './assets/parnjoe-jahiselts.webp';
 import { Modal, Field, ToastContext } from './ui/Modal';
 import { ClubMembers } from './ui/ClubMembers';
+import type { HuntPersonCategory, HuntPersonCategoryTarget } from './hunt/personCategory';
 import { icons } from './ui/kindIcons';
 import { composeHuntMarkers } from './hunt/composeMarkers';
 import { matchingParticipant } from './hunt/roster';
@@ -13,6 +14,9 @@ import { PersonalNavigation } from './hunt/PersonalNavigation';
 import { clearParking } from './hunt/parking';
 import {
   placeHuntParticipant,
+  listRoster,
+  saveHuntPersonCategory,
+  type RosterPerson,
   listHunts,
   huntPeople,
   huntPositions,
@@ -1302,14 +1306,16 @@ export function App({ startLogin = false, onCodeEntry }: { startLogin?: boolean;
       setBusy(false);
     }
   }
+  const [clubRoster, setClubRoster] = useState<RosterPerson[]>([]);
   const canManageClub = member?.role === 'owner' || member?.role === 'admin';
   async function loadClubMembers() {
     if (!db || !canManageClub) return;
     const requestUser = user.current;
-    const { data, error } = await db.from('memberships').select('*').order('display_name');
+    const [{ data, error }, roster] = await Promise.all([db.from('memberships').select('*').order('display_name'), listRoster()]);
     if (user.current !== requestUser) return;
     if (error) throw error;
     setMembers(data || []);
+    setClubRoster(roster);
   }
   async function openClubMembers() {
     if (!canManageClub || busy) return;
@@ -1322,6 +1328,20 @@ export function App({ startLogin = false, onCodeEntry }: { startLogin?: boolean;
     } finally {
       setBusy(false);
     }
+  }
+  async function saveClubCategory(target: HuntPersonCategoryTarget, category: HuntPersonCategory) {
+    if (!db || busy || !canManageClub) return false;
+    setBusy(true);
+    try {
+      await saveHuntPersonCategory(target, category);
+      if ('rosterId' in target) setClubRoster(rows => rows.map(p => p.id === target.rosterId ? { ...p, hunt_category: category } : p));
+      else setMembers(rows => rows.map(p => p.email === target.email ? { ...p, hunt_category: category } : p));
+      show('Kuuluvus salvestatud. Kaardi ligipääs jäi samaks.');
+      return true;
+    } catch (e) {
+      show(errorMessage(e));
+      return false;
+    } finally { setBusy(false); }
   }
   async function updateMember(m: { email: string; name: string; role: string }, active = true) {
     if (!db || busy || !canManageClub) return false;
@@ -3177,7 +3197,7 @@ export function App({ startLogin = false, onCodeEntry }: { startLogin?: boolean;
         )}
         {panel === 'members' && member && canManageClub && (
           <Modal title="Seltsi liikmed" onClose={() => setPanel('menu')}>
-            <ClubMembers members={members} actor={member} uid={uid} busy={busy} onUpdate={updateMember}
+            <ClubMembers members={members} roster={clubRoster} onSaveCategory={members.some(p => p.hunt_category !== undefined) ? saveClubCategory : undefined} actor={member} uid={uid} busy={busy} onUpdate={updateMember}
               onSaveDetails={saveMemberDetails} onBack={() => setPanel('menu')} />
           </Modal>
         )}

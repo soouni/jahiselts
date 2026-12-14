@@ -58,3 +58,16 @@ it('opens the two lists independently and toggles only the selected hunt’s mem
  expect(mock.removeHuntPerson).toHaveBeenCalledWith('Näidis Külaline');
  expect(member.checked).toBe(true);
 });
+
+it('uses the saved category when grouping named guests and members',async()=>{
+ const {attendanceChoices}=await import('../../src/hunt/HuntAttendanceList');
+ const a=attendanceChoices(
+  [{id:'g',user_id:null,display_name:'Külaline',default_role:'hunter',hunt_category:'guest'},
+   {id:'m',user_id:'linked',display_name:'Seotud nimi',default_role:'hunter',hunt_category:'guest'},
+   {id:'u',user_id:null,display_name:'Määramata',default_role:'hunter'}],
+  [{user_id:'linked',display_name:'Konto',hunt_category:'member'},
+   {user_id:'account-guest',display_name:'Külalise konto',hunt_category:'guest'}],[],[]);
+ expect(a.namedGuests.map(p=>p.person.display_name)).toEqual(['Külaline','Külalise konto']);
+ expect(a.confirmed.map(p=>p.person.display_name)).toEqual(['Seotud nimi']);
+ expect(a.unlinked.map(p=>p.person.display_name)).toEqual(['Määramata']);
+});
