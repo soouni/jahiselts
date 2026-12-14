@@ -1,0 +1,11 @@
+.account.club-menu-trigger{width:auto;min-width:44px;min-height:44px;padding-inline:11px;display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap;font-size:13px}
+.club-back,.club-pause{display:inline-flex;align-items:center;gap:6px;min-height:44px}
+.club-back{margin-bottom:6px}
+.club-member-row{min-height:55px}
+.club-member-row>span{min-width:0;overflow-wrap:anywhere}
+.club-card{margin-block:12px;padding:12px;border:1px solid var(--border,#d7e3da);border-radius:12px;overflow-wrap:anywhere}
+.club-card h4{margin:0 0 7px}
+.club-card p{margin:6px 0}
+.club-card summary{display:list-item;cursor:pointer;font-weight:650;padding-block:5px}
+.club-card button+button{margin-inline-start:8px}
+.club-pause{color:#9e332b}

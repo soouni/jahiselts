@@ -20,5 +20,5 @@ it('edits the display name and contact address without changing the shown login 
 
 it('can correct the invitation address before an account is linked',()=>{
  render(<MemberDetailsForm member={{...member,user_id:null,contact_email:null}} busy={false} onSave={vi.fn()} onCancel={vi.fn()}/>);
- expect((screen.getByRole('textbox',{name:'Kutse e-posti aadress'}) as HTMLInputElement).value).toBe(member.email);
+ expect((screen.getByRole('textbox',{name:'Sisselogimise e-post'}) as HTMLInputElement).value).toBe(member.email);
 });

@@ -11,7 +11,7 @@ export function MemberDetailsForm({member,busy,onSave,onCancel}:{
 
  return <form onSubmit={event=>{event.preventDefault();if(!busy&&name.trim())onSave(name,email);}}>
   <Field label="Nimi"><input autoFocus required maxLength={150} value={name} onChange={event=>setName(event.target.value)} disabled={busy}/></Field>
-  <Field label={linked?'Kontaktmeil':'Kutse e-posti aadress'}>
+  <Field label={linked?'Kontaktmeil':'Sisselogimise e-post'}>
    <input required type="email" maxLength={254} value={email} onChange={event=>setEmail(event.target.value)} disabled={busy}/>
   </Field>
   {linked&&<p className="muted">Sisselogimisaadress ({member.email}) ei muutu.</p>}

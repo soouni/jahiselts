@@ -1,6 +1,6 @@
 import clubLogo from './assets/parnjoe-jahiselts.webp';
 import { Modal, Field, ToastContext } from './ui/Modal';
-import { MemberDetailsForm } from './ui/MemberDetailsForm';
+import { ClubMembers } from './ui/ClubMembers';
 import { icons } from './ui/kindIcons';
 import { composeHuntMarkers } from './hunt/composeMarkers';
 import { matchingParticipant } from './hunt/roster';
@@ -59,7 +59,10 @@ import {
   ArrowLeft,
   LogIn,
   LogOut,
+  Menu,
   Settings,
+  UserRound,
+  Users,
   Download,
   Trash2,
   Pencil,
@@ -229,13 +232,11 @@ export function App({ startLogin = false, onCodeEntry }: { startLogin?: boolean;
     [gps, setGps] = useState<{ coords: number[]; accuracy: number; at: number } | null>(null),
     [locating, setLocating] = useState(false),
     [members, setMembers] = useState<Member[]>([]),
-    [editingMember, setEditingMember] = useState<Member | null>(null),
     [trash, setTrash] = useState<Entry[]>([]),
     [email, setEmail] = useState(''),
     [otp, setOtp] = useState(''),
     [otpSent, setOtpSent] = useState(false),
     [loginMethod, setLoginMethod] = useState<'password' | 'email'>('password'),
-    [invite, setInvite] = useState({ email: '', name: '', role: 'member' }),
     [audit, setAudit] = useState<any[]>([]);
   const [overviewOpen, setOverviewOpen] = useState(false),
     [overviewCollapsed, setOverviewCollapsed] = useState(false);
@@ -762,12 +763,11 @@ export function App({ startLogin = false, onCodeEntry }: { startLogin?: boolean;
     try {
       const hunts = (await listHunts()) as HuntRow[],
         hunt = hunts.find((h) => h.status === 'active');
+      if (request !== huntSession.current || requestUser !== user.current) return;
       if (!hunt) {
-        show('Aktiivset jahti ei ole. Ava konto menüüst jahi planeerimine ja alusta esimest aju.');
         setPanel('hunt');
         return;
       }
-      if (request !== huntSession.current || requestUser !== user.current) return;
       await loadHuntIntoField(hunt);
       setPanel('');
       setOverviewOpen(false);
@@ -1302,15 +1302,21 @@ export function App({ startLogin = false, onCodeEntry }: { startLogin?: boolean;
       setBusy(false);
     }
   }
-  async function admin() {
-    setPanel('admin');
-    setEditingMember(null);
-    if (!db) return;
+  const canManageClub = member?.role === 'owner' || member?.role === 'admin';
+  async function loadClubMembers() {
+    if (!db || !canManageClub) return;
+    const requestUser = user.current;
+    const { data, error } = await db.from('memberships').select('*').order('display_name');
+    if (user.current !== requestUser) return;
+    if (error) throw error;
+    setMembers(data || []);
+  }
+  async function openClubMembers() {
+    if (!canManageClub || busy) return;
+    setPanel('members');
     setBusy(true);
     try {
-      const r = await db.from('memberships').select('*').order('display_name');
-      if (r.error) throw r.error;
-      setMembers(r.data || []);
+      await loadClubMembers();
     } catch (e) {
       show(errorMessage(e));
     } finally {
@@ -1318,7 +1324,7 @@ export function App({ startLogin = false, onCodeEntry }: { startLogin?: boolean;
     }
   }
   async function updateMember(m: { email: string; name: string; role: string }, active = true) {
-    if (!db) return;
+    if (!db || busy || !canManageClub) return false;
     setBusy(true);
     try {
       const { error } = await db.rpc('admin_member', {
@@ -1328,17 +1334,18 @@ export function App({ startLogin = false, onCodeEntry }: { startLogin?: boolean;
         member_active: active,
       });
       if (error) throw error;
-      setInvite({ email: '', name: '', role: 'member' });
-      await admin();
+      await loadClubMembers();
       show('Kasutaja õigused salvestatud.');
+      return true;
     } catch (e) {
       show(errorMessage(e));
+      return false;
     } finally {
       setBusy(false);
     }
   }
   async function saveMemberDetails(target: Member, name: string, email: string) {
-    if (!db || busy || member?.role !== 'owner') return;
+    if (!db || busy || member?.role !== 'owner') return false;
     setBusy(true);
     try {
       const { error } = await db.rpc('owner_edit_member', {
@@ -1348,10 +1355,12 @@ export function App({ startLogin = false, onCodeEntry }: { startLogin?: boolean;
         new_email: email,
       });
       if (error) throw error;
-      await admin();
+      await loadClubMembers();
       show('Liikme andmed salvestatud.');
+      return true;
     } catch (e) {
       show(errorMessage(e));
+      return false;
     } finally {
       setBusy(false);
     }
@@ -1487,8 +1496,8 @@ export function App({ startLogin = false, onCodeEntry }: { startLogin?: boolean;
           </button>
           <div className="topactions">
             {member ? (
-              <button className="account" aria-label="Ava minu konto" onClick={() => setPanel('account')}>
-                {(member.display_name || 'M').slice(0, 1).toUpperCase()}
+              <button className="account club-menu-trigger" type="button" onClick={() => setPanel('menu')}>
+                <Menu size={17} /> <span>Menüü</span>
               </button>
             ) : (
               <button className="login" onClick={() => setPanel('login')}>
@@ -1791,6 +1800,11 @@ export function App({ startLogin = false, onCodeEntry }: { startLogin?: boolean;
                 <Layers /> Aluskaart: {base === 'kaart' ? 'kaart' : base === 'foto' ? 'foto' : 'hübriid'}
               </button>
             </div>
+            {member && (
+              <button className="menurow" type="button" onClick={() => setPanel('hunt')}>
+                <MapPinned /><span>Jahi planeerimine</span><ChevronRight />
+              </button>
+            )}
             <div className="offline-card">
               <button type="button" disabled={!myHuntPosition || offlineField} onClick={saveOwnOfflinePosition}>
                 Salvesta minu jahikoht 12 tunniks
@@ -2114,7 +2128,7 @@ export function App({ startLogin = false, onCodeEntry }: { startLogin?: boolean;
             <header>
               <div>
                 <small>JAHIREŽIIM</small>
-                <strong>Osalejad</strong>
+                <strong>Selle jahi osalejad</strong>
               </div>
               <button
                 type="button"
@@ -2580,6 +2594,18 @@ export function App({ startLogin = false, onCodeEntry }: { startLogin?: boolean;
               </details>
             )}
             {member && <MapLegend entries={entries.filter((e) => allowed.includes(e.kind))} />}
+            {member && (
+              <button
+                className="menurow"
+                onClick={() => {
+                  downloadGarminGpx(entries.filter((e) => allowed.includes(e.kind)));
+                  show('Garmini GPX-fail on valmis. Ava see iPhone’is Garmin Explore rakendusega.');
+                }}
+              >
+                <Download />
+                <span>Ekspordi Garminisse · GPX</span>
+              </button>
+            )}
           </Modal>
         )}
         {panel === 'add' && (
@@ -3080,12 +3106,12 @@ export function App({ startLogin = false, onCodeEntry }: { startLogin?: boolean;
           </Modal>
         )}
         {panel === 'hunt' && member && (
-          <Modal title="Jahi planeerimine" onClose={() => setPanel('account')}>
+          <Modal title="Jahi planeerimine" onClose={() => setPanel('')}>
             <HuntPlanner entries={visible} clubRole={member.role} onExit={() => setPanel('')} />
           </Modal>
         )}
         {panel === 'weather' && (
-          <Modal title="Ilmateade" onClose={() => setPanel(member ? 'account' : '')}>
+          <Modal title="Ilmateade" onClose={() => setPanel('')}>
             <WeatherPanel />
           </Modal>
         )}
@@ -3101,8 +3127,23 @@ export function App({ startLogin = false, onCodeEntry }: { startLogin?: boolean;
             />
           </Modal>
         )}
+        {panel === 'menu' && member && (
+          <Modal title="Menüü" onClose={() => setPanel('')}>
+            {canManageClub && <>
+              <button className="menurow" type="button" onClick={() => void openClubMembers()}>
+                <Users /><span><strong>Seltsi liikmed</strong><small>Nimekiri ja liikmete ligipääs</small></span><ChevronRight />
+              </button>
+              <button className="menurow" type="button" onClick={() => setPanel('map-admin')}>
+                <Layers /><span><strong>Kaardi haldus</strong><small>Kihid, eksport, prügikast ja ajalugu</small></span><ChevronRight />
+              </button>
+            </>}
+            <button className="menurow" type="button" onClick={() => setPanel('account')}>
+              <UserRound /><span><strong>Minu konto</strong><small>Kasutajanimi, parool ja väljalogimine</small></span><ChevronRight />
+            </button>
+          </Modal>
+        )}
         {panel === 'account' && member && (
-          <Modal title="Minu konto" onClose={() => setPanel('')}>
+          <Modal title="Minu konto" onClose={() => setPanel('menu')}>
             <h3>{member.display_name}</h3>
             <p className="muted">
               {member.email} · {{ owner: 'Omanik', admin: 'Admin', member: 'Liige', viewer: 'Vaataja' }[member.role]}
@@ -3112,86 +3153,11 @@ export function App({ startLogin = false, onCodeEntry }: { startLogin?: boolean;
               userId={uid}
               onSaved={(username) => setMember((current) => (current ? { ...current, username } : null))}
             />
-            <h4 className="menu-group">Jahipäev</h4>
-            <button className="menurow" onClick={() => setPanel('hunt')}>
-              <MapPinned />
-              <span>Jaht · planeeri jahipäev</span>
-              <ChevronRight />
-            </button>
-            <button type="button" className="menurow" onClick={() => setPanel('weather')}>
-              <CloudSun aria-hidden="true" />
-              <span>
-                <strong>Ilmateade</strong>
-                <small>Pärnjõe · järgmised 6 tundi</small>
-              </span>
-              <ChevronRight />
-            </button>
-            <h4 className="menu-group">Konto</h4>
             <button className="menurow" onClick={() => setPanel('password')}>
               <Lock />
               <span>Määra või muuda parool</span>
               <ChevronRight />
             </button>
-            <h4 className="menu-group">Eksport</h4>
-            <button
-              className="menurow"
-              onClick={() => {
-                downloadGarminGpx(entries.filter((e) => allowed.includes(e.kind)));
-                show('Garmini GPX-fail on valmis. Ava see iPhone’is Garmin Explore rakendusega.');
-              }}
-            >
-              <Download />
-              <span>Ekspordi Garminisse · GPX</span>
-            </button>
-            {(member.role === 'admin' || member.role === 'owner') && (
-              <>
-                <h4 className="menu-group">Haldus</h4>
-                <button className="menurow" onClick={admin}>
-                  <Settings />
-                  <span>Kasutajad ja vaatajate õigused</span>
-                  <ChevronRight />
-                </button>
-                <button className="menurow" onClick={exportData} disabled={busy}>
-                  <Download />
-                  <span>Ekspordi seltsi andmed · GeoJSON</span>
-                </button>
-                <button
-                  className="menurow"
-                  onClick={async () => {
-                    try {
-                      setTrash((await loadEntries(true)).filter((e) => e.deleted_at));
-                      setPanel('trash');
-                    } catch (e) {
-                      show(errorMessage(e));
-                    }
-                  }}
-                >
-                  <Trash2 />
-                  <span>Prügikast</span>
-                  <ChevronRight />
-                </button>
-                <button
-                  className="menurow"
-                  onClick={async () => {
-                    if (!db) return;
-                    const { data, error } = await db
-                      .from('audit_events')
-                      .select('*')
-                      .order('occurred_at', { ascending: false })
-                      .limit(100);
-                    if (error) show(errorMessage(error));
-                    else {
-                      setAudit(data || []);
-                      setPanel('audit');
-                    }
-                  }}
-                >
-                  <ShieldCheck />
-                  <span>Muudatuste ajalugu</span>
-                  <ChevronRight />
-                </button>
-              </>
-            )}
             <button
               className="menurow"
               onClick={async () => {
@@ -3209,103 +3175,70 @@ export function App({ startLogin = false, onCodeEntry }: { startLogin?: boolean;
             </button>
           </Modal>
         )}
-        {panel === 'admin' && member?.role === 'owner' && editingMember && (
-          <Modal title="Muuda liikme andmeid" onClose={() => setEditingMember(null)}>
-            <MemberDetailsForm
-              key={editingMember.email}
-              member={editingMember}
-              busy={busy}
-              onSave={(name, email) => void saveMemberDetails(editingMember, name, email)}
-              onCancel={() => setEditingMember(null)}
-            />
+        {panel === 'members' && member && canManageClub && (
+          <Modal title="Seltsi liikmed" onClose={() => setPanel('menu')}>
+            <ClubMembers members={members} actor={member} uid={uid} busy={busy} onUpdate={updateMember}
+              onSaveDetails={saveMemberDetails} onBack={() => setPanel('menu')} />
           </Modal>
         )}
-        {panel === 'admin' && (member?.role === 'admin' || (member?.role === 'owner' && !editingMember)) && (
-          <Modal title="Seltsi haldus" onClose={() => setPanel('account')}>
-            <h3>Vaatajale nähtavad kihid</h3>
-            <p className="muted">
-              Ametlik piir ja aluskaardid on alati kättesaadavad. Need valikud kehtivad kõigile vaataja rolliga
-              kasutajatele.
-            </p>
-            {allLayers.map((k) => (
-              <label className="checkrow" key={k}>
-                <span>{kinds[k]}</span>
-                <input type="checkbox" checked={viewerLayers.includes(k)} onChange={() => toggleViewer(k)} />
-              </label>
-            ))}
-            <h3>Liikmed · {members.filter((m) => m.active).length}/30</h3>
-            {members.map((m) => (
-              <div className="memberrow" key={m.email}>
-                <div>
-                  <strong>{m.display_name}</strong>
-                  <small>{m.contact_email ?? m.email}</small>
-                  {member.role === 'owner' && m.role !== 'owner' && m.contact_email !== undefined && (
-                    <button type="button" className="subtle" disabled={busy} onClick={() => setEditingMember(m)}>
-                      Muuda andmeid
-                    </button>
-                  )}
-                </div>
-                <select
-                  aria-label={m.display_name + ' roll'}
-                  disabled={
-                    busy || m.user_id === uid || m.role === 'owner' || (member.role !== 'owner' && m.role === 'admin')
-                  }
-                  value={m.role}
-                  onChange={(e) =>
-                    updateMember({ email: m.email, name: m.display_name, role: e.target.value }, m.active)
-                  }
-                >
-                  {member.role === 'owner' && <option value="admin">Admin</option>}
-                  {m.role === 'owner' && <option value="owner">Omanik</option>}
-                  <option value="member">Liige</option>
-                  <option value="viewer">Vaataja</option>
-                </select>
-                <button
-                  disabled={
-                    busy || m.user_id === uid || m.role === 'owner' || (member.role !== 'owner' && m.role === 'admin')
-                  }
-                  onClick={() => updateMember({ email: m.email, name: m.display_name, role: m.role }, !m.active)}
-                >
-                  {m.active ? 'Peata' : 'Aktiveeri'}
-                </button>
-              </div>
-            ))}
-            <h3>Lisa kasutaja</h3>
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                updateMember(invite);
+        {panel === 'map-admin' && canManageClub && (
+          <Modal title="Kaardi haldus" onClose={() => setPanel('menu')}>
+            <details className="club-card">
+              <summary>Vaatajate kaardikihid</summary>
+              <p className="muted">
+                Ametlik piir ja aluskaardid on alati kättesaadavad. Need valikud kehtivad kõigile vaataja rolliga
+                kasutajatele.
+              </p>
+              {allLayers.map((k) => (
+                <label className="checkrow" key={k}>
+                  <span>{kinds[k]}</span>
+                  <input type="checkbox" checked={viewerLayers.includes(k)} onChange={() => toggleViewer(k)} />
+                </label>
+              ))}
+            </details>
+            <button className="menurow" onClick={exportData} disabled={busy}>
+              <Download />
+              <span>Ekspordi seltsi andmed · GeoJSON</span>
+            </button>
+            <button
+              className="menurow"
+              onClick={async () => {
+                try {
+                  setTrash((await loadEntries(true)).filter((e) => e.deleted_at));
+                  setPanel('trash');
+                } catch (e) {
+                  show(errorMessage(e));
+                }
               }}
             >
-              <Field label="Nimi">
-                <input required value={invite.name} onChange={(e) => setInvite({ ...invite, name: e.target.value })} />
-              </Field>
-              <Field label="E-posti aadress">
-                <input
-                  required
-                  type="email"
-                  value={invite.email}
-                  onChange={(e) => setInvite({ ...invite, email: e.target.value })}
-                />
-              </Field>
-              <Field label="Roll">
-                <select value={invite.role} onChange={(e) => setInvite({ ...invite, role: e.target.value })}>
-                  <option value="member">Liige</option>
-                  <option value="viewer">Vaataja</option>
-                  {member.role === 'owner' && <option value="admin">Admin</option>}
-                </select>
-              </Field>
-              <p className="muted">
-                Kasutaja saab pärast lisamist oma e-postiga sisse logida. See tegevus ei saada talle kirja.
-              </p>
-              <button className="primary full" disabled={busy}>
-                Lisa seltsi nimekirja
-              </button>
-            </form>
+              <Trash2 />
+              <span>Prügikast</span>
+              <ChevronRight />
+            </button>
+            <button
+              className="menurow"
+              onClick={async () => {
+                if (!db) return;
+                const { data, error } = await db
+                  .from('audit_events')
+                  .select('*')
+                  .order('occurred_at', { ascending: false })
+                  .limit(100);
+                if (error) show(errorMessage(error));
+                else {
+                  setAudit(data || []);
+                  setPanel('audit');
+                }
+              }}
+            >
+              <ShieldCheck />
+              <span>Muudatuste ajalugu</span>
+              <ChevronRight />
+            </button>
           </Modal>
         )}
-        {panel === 'trash' && (
-          <Modal title="Prügikast" onClose={() => setPanel('account')}>
+        {panel === 'trash' && canManageClub && (
+          <Modal title="Prügikast" onClose={() => setPanel('map-admin')}>
             {!trash.length ? (
               <p className="empty">Prügikast on tühi.</p>
             ) : (
@@ -3331,8 +3264,8 @@ export function App({ startLogin = false, onCodeEntry }: { startLogin?: boolean;
             )}
           </Modal>
         )}
-        {panel === 'audit' && (
-          <Modal title="Viimased muudatused" onClose={() => setPanel('account')}>
+        {panel === 'audit' && canManageClub && (
+          <Modal title="Viimased muudatused" onClose={() => setPanel('map-admin')}>
             {audit.length ? (
               audit.map((e) => (
                 <div className="auditrow" key={e.id}>
