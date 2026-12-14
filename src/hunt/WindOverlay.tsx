@@ -13,7 +13,7 @@ export function WindOverlay({map,reading,error,now}:WindOverlayState&{map:Map}){
   <defs>
    <pattern id={id} width="160" height="160" patternUnits="userSpaceOnUse">
     <g transform={`translate(80 80) rotate(${windFlowDegrees(reading!.direction,rotation)})`}>
-     <path d="M0-23 11-7H3v30h-6V-7h-8Z" fill="#fff" stroke="#142331" strokeWidth="2.5" strokeLinejoin="round"/>
+     <path d="M0-23 11-7H3v30h-6V-7h-8Z" fill="#71d5ff" stroke="#142331" strokeWidth="2.5" strokeLinejoin="round"/>
     </g>
    </pattern>
   </defs>
