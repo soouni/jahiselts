@@ -37,7 +37,7 @@ export async function huntPeople(huntId:string):Promise<HuntPersonRow[]>{
  if(!db)throw new Error('Andmebaasi ühendus puudub.');
  const {data,error}=await db.from('hunt_participants').select('*').eq('hunt_id',huntId).order('display_name');if(error)throw error;return data||[];
 }
-export async function addHuntPerson(huntId:string,person:ClubChoice,role:'hunter'|'driver'|'dog_driver'|'leader'){
+export async function addHuntPerson(huntId:string,person:Pick<HuntPersonRow,'user_id'|'display_name'>,role:'hunter'|'driver'|'dog_driver'|'leader'|'guest'){
  if(!db)throw new Error('Andmebaasi ühendus puudub.');
  const {error}=await db.from('hunt_participants').insert({hunt_id:huntId,user_id:person.user_id,display_name:person.display_name,role});if(error)throw error;
 }

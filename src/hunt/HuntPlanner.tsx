@@ -4,12 +4,14 @@ import type {RosterPerson} from './api';
 import {HuntPositionMap} from './HuntPositionMap';
 import {HuntAccessCodePanel} from './HuntAccessCodePanel';
 import {HuntOrderPanel} from './HuntOrderPanel';
+import {HuntAttendanceList,attendanceChoices,normalizedName,selectedParticipant} from './HuntAttendanceList';
+import type {AttendanceChoice,AttendanceRole} from './HuntAttendanceList';
+import '../ui/club-menu.css';
 import {deleteHunt,huntChoices,huntPeople,addHuntPerson,huntPositions,addHuntPosition,assignHuntPosition,removeHuntPerson,moveHuntPosition,removeHuntPosition} from './api';
 import type {ClubChoice,HuntRow,HuntPersonRow,HuntPositionRow} from './api';
 import {createHunt,listHunts,setHuntStatus,activateHuntDrive,finishHuntDrive,assignHuntLeader} from './api';
 import {db} from '../api';
-import {useEffect} from 'react';
-import {useState} from 'react';
+import {useEffect,useRef,useState} from 'react';
 import type {HuntType} from './types';
 
 type DraftDrive={id:string;title:string;positions:number};
@@ -26,8 +28,12 @@ export function HuntPlanner({onExit,clubRole='member',entries=[]}:{onExit:()=>vo
  const [people,setPeople]=useState<HuntPersonRow[]>([]);
  const [choices,setChoices]=useState<ClubChoice[]>([]);
  const [positions,setPositions]=useState<HuntPositionRow[]>([]);
- const [personChoice,setPersonChoice]=useState('');
  const [personRole,setPersonRole]=useState<'hunter'|'driver'|'dog_driver'>('hunter');
+ const [guestNames,setGuestNames]=useState<Record<string,{display_name:string;role:AttendanceRole}[]>>({});
+ const [guestName,setGuestName]=useState('');
+ const [guestRole,setGuestRole]=useState<'hunter'|'driver'|'dog_driver'>('hunter');
+ const [attendanceReady,setAttendanceReady]=useState(false);
+ const openRequest=useRef(0);
  const [positionPerson,setPositionPerson]=useState('');
  const [placing,setPlacing]=useState(false);
  const [movingId,setMovingId]=useState<string|null>(null);
@@ -69,7 +75,22 @@ export function HuntPlanner({onExit,clubRole='member',entries=[]}:{onExit:()=>vo
   }catch(e){setNotice('Lisamine ebaõnnestus: '+String(e));}finally{setWorking(false);}
  }
 
- async function toggleParticipant(person:RosterPerson,active:boolean){if(!selected||!canManage)return;setWorking(true);try{if(active)await addRosterParticipant(selected.id,person);else{const participant=people.find(p=>p.roster_id===person.id||!!person.user_id&&p.user_id===person.user_id);if(participant)await removeHuntPerson(participant.id);}setPeople(await huntPeople(selected.id));if(driveId)setPositions(await huntPositions(driveId));}catch(e){setNotice(String(e));}finally{setWorking(false);}}
+ async function toggleParticipant(choice:AttendanceChoice,active:boolean){
+  if(!selected||!canManage||!attendanceReady||working)return;
+  const participant=selectedParticipant(choice,people);
+  if(active===!!participant)return;
+  if(participant&&!window.confirm('Eemaldada '+participant.display_name+' sellelt jahilt? Tema positsioonid vabastatakse.'))return;
+  setWorking(true);setNotice('');
+  try{
+   if(participant){
+    await removeHuntPerson(participant.id);
+    if(choice.kind==='guest')setGuestNames(rows=>({...rows,[selected.id]:[...(rows[selected.id]??[]).filter(p=>normalizedName(p.display_name)!==normalizedName(choice.person.display_name)),choice.person]}));
+   }else if(choice.kind==='roster')await addRosterParticipant(selected.id,choice.person);
+   else await addHuntPerson(selected.id,choice.kind==='member'?choice.person:{user_id:null,display_name:choice.person.display_name},choice.kind==='guest'?choice.person.role:personRole);
+   setPeople(await huntPeople(selected.id));
+   if(driveId)setPositions(await huntPositions(driveId));
+  }catch(e){setNotice(String(e));}finally{setWorking(false);}
+ }
  async function linkAccount(person:RosterPerson,userId:string){if(!canLinkAccounts||working)return;setWorking(true);try{await linkRosterAccount(person.id,userId||null);setRoster(await listRoster());if(selected)setPeople(await huntPeople(selected.id));setNotice(userId?'Kasutajakonto seotud: '+person.display_name:'Kasutajakonto seos eemaldatud: '+person.display_name);}catch(e){setNotice('Konto sidumine ebaõnnestus: '+String(e));}finally{setWorking(false);}}
  async function changeRosterRole(person:RosterPerson,role:'hunter'|'driver'|'dog_driver'){if(!canCreate)return;setWorking(true);try{await setRosterRole(person.id,role);setRoster(await listRoster());}catch(e){setNotice(String(e));}finally{setWorking(false);}}
  async function deleteRosterEntry(person:RosterPerson){if(!canCreate)return;if(!window.confirm('Eemaldada '+person.display_name+' püsivast nimekirjast?'))return;setWorking(true);try{await removeRosterPerson(person.id);setRoster(await listRoster());}catch(e){setNotice(String(e));}finally{setWorking(false);}}
@@ -77,9 +98,8 @@ export function HuntPlanner({onExit,clubRole='member',entries=[]}:{onExit:()=>vo
 
  async function removeHunt(h:{id:string;title:string;status:string}){if(clubRole!=='owner'||h.status==='active')return;if(!window.confirm('Kustutada jaht „'+h.title+'” lõplikult? Kustuvad ka selle ajud, osalejad, positsioonid ja jahikoodid. Seda ei saa tagasi võtta.'))return;setWorking(true);try{const result=await deleteHunt(h.id);if(selected?.id===h.id)setSelected(null);setExisting(await listHunts());setNotice('Jaht „'+result.title+'” kustutati.');}catch(e){setNotice(e instanceof Error?e.message:String(e));}finally{setWorking(false);}}
  async function saveDriveArea(area:{type:'Polygon';coordinates:[number,number][][]}|null){if(!selected||!driveId||!canManage)return;setWorking(true);try{await saveHuntDriveArea(driveId,area);const hunts=await listHunts() as HuntRow[];setExisting(hunts);setSelected(hunts.find(h=>h.id===selected.id)||selected);setNotice(area?'Aju ala salvestatud.':'Aju ala eemaldatud.');}catch(e){setNotice('Aju ala salvestamine ebaõnnestus: '+String(e));}finally{setWorking(false);}}
- async function openHunt(h:HuntRow){setSelected(h);setDriveId(h.hunt_drives?.slice().sort((a,b)=>a.sequence-b.sequence)[0]?.id||'');setNotice('');try{const [p,c]=await Promise.all([huntPeople(h.id),huntChoices()]);setPeople(p);setChoices(c);}catch(e){setNotice(String(e));}}
+ async function openHunt(h:HuntRow){const request=++openRequest.current;setSelected(h);setDriveId(h.hunt_drives?.slice().sort((a,b)=>a.sequence-b.sequence)[0]?.id||'');setNotice('');setAttendanceReady(false);setPeople([]);setChoices([]);setGuestName('');setGuestRole('hunter');setRosterOpen(false);try{const [p,c]=await Promise.all([huntPeople(h.id),huntChoices()]);if(request!==openRequest.current)return;setPeople(p);setChoices(c);setAttendanceReady(true);}catch(e){if(request===openRequest.current)setNotice('Osalejaid ei õnnestunud laadida: '+String(e));}}
  useEffect(()=>{if(!driveId){setPositions([]);return;}let active=true;huntPositions(driveId).then(p=>{if(active)setPositions(p);}).catch(e=>{if(active)setNotice(String(e));});return()=>{active=false;};},[driveId]);
- async function addPerson(){if(!selected||!canManage||!personChoice)return;const person=choices.find(c=>c.user_id===personChoice);if(!person)return;setWorking(true);try{await addHuntPerson(selected.id,person,personRole);setPeople(await huntPeople(selected.id));setPersonChoice('');setNotice('Osaleja lisatud.');}catch(e){setNotice(String(e));}finally{setWorking(false);}}
  async function placePosition(coords:[number,number]){if((!placing&&!movingId)||!driveId||!selected||working||!canManage)return;setWorking(true);try{if(movingId){await moveHuntPosition(movingId,coords);setPositions(await huntPositions(driveId));setNotice('Asukoht muudetud.');setMovingId(null);return;}const existingPosition=positions.find(p=>p.assigned_participant_id===positionPerson&&!!positionPerson);if(existingPosition){await moveHuntPosition(existingPosition.id,coords);setPositions(await huntPositions(driveId));setNotice('Jahimehe olemasolev asukoht muudetud.');setPlacing(false);return;}const number=Math.max(0,...positions.map(p=>p.number))+1;await addHuntPosition(driveId,number,coords,positionPerson||null);setPositions(await huntPositions(driveId));setNotice('Positsioon K'+number+' salvestatud.');setPlacing(false);}catch(e){setNotice(String(e));}finally{setWorking(false);}}
  async function removePerson(person:HuntPersonRow){if(!selected||!window.confirm('Eemaldada '+person.display_name+' jahist? Tema positsioonid vabastatakse.'))return;setWorking(true);try{await removeHuntPerson(person.id);setPeople(await huntPeople(selected.id));if(driveId)setPositions(await huntPositions(driveId));setNotice('Osaleja eemaldatud.');}catch(e){setNotice(String(e));}finally{setWorking(false);}}
  async function deletePosition(position:HuntPositionRow){if(!window.confirm('Kustutada see positsioon kaardilt?'))return;setWorking(true);try{await removeHuntPosition(position.id);setPositions(await huntPositions(driveId));setNotice('Positsioon kustutatud.');}catch(e){setNotice(String(e));}finally{setWorking(false);}}
@@ -92,6 +112,18 @@ export function HuntPlanner({onExit,clubRole='member',entries=[]}:{onExit:()=>vo
  useEffect(()=>{let active=true;listHunts().then(rows=>{if(active)setExisting(rows);}).catch(e=>{if(active)setNotice('Jahipäevade laadimine: '+e.message);});return()=>{active=false;};},[]);
  async function save(){if(!canCreate)return;if(!draft.title.trim()||draft.drives.some(d=>!d.title.trim())){setNotice('Sisesta jahi ja kõigi ajude nimed.');return;}setSaving(true);setNotice('');try{const id=await createHunt({title:draft.title,type:draft.type,allowSelfSelection:draft.allowSelfSelection,drives:draft.drives});setNotice('Jaht salvestatud! ID: '+id);setExisting(await listHunts());setDraft(initial);}catch(e){setNotice('Salvestamine ebaõnnestus: '+(e instanceof Error?e.message:String(e)));}finally{setSaving(false);}}
 
+ const attendance=attendanceChoices(roster,choices,people,selected?guestNames[selected.id]??[]:[]);
+ const roleOptions=<><option value="hunter">Kütt</option><option value="driver">Ajaja</option><option value="dog_driver">Ajaja koeraga</option></>;
+ function addGuest(){
+  if(!selected||!canManage||working||!attendanceReady)return;
+  const display_name=guestName.trim().replace(/\s+/g,' '),key=normalizedName(display_name);
+  if(!key)return;
+  if([...attendance.confirmed,...attendance.unlinked,...attendance.namedGuests].some(row=>normalizedName(row.person.display_name)===key)){
+   setNotice('See nimi on juba nimekirjas. Märgi osalemine olemasoleval real.');return;
+  }
+  setGuestNames(rows=>({...rows,[selected.id]:[...(rows[selected.id]??[]),{display_name,role:guestRole}]}));
+  setGuestName('');setNotice('');
+ }
  const personForm=canCreate&&<div className="hunt-roster">
   <h3>Lisa inimene ilma e-postita</h3>
   <p className="muted">Sisesta nimi ja roll. Inimene jääb püsivasse nimekirja ning saad teda jahil kaardile paigutada. E-posti, parooli ega registreerimist pole vaja.</p>
@@ -103,7 +135,7 @@ export function HuntPlanner({onExit,clubRole='member',entries=[]}:{onExit:()=>vo
  const addDrive=()=>setDraft(h=>({...h,drives:[...h.drives,{id:crypto.randomUUID(),title:'Aju '+(h.drives.length+1),positions:0}]}));
  return <section aria-label="Jahi planeerimine">
  {selected&&<div>
- <button type="button" onClick={()=>{setSelected(null);setDriveId('');setPlacing(false);setMovingId(null);setFullMap(false);}}>← Tagasi jahipäevade juurde</button>
+ <button type="button" disabled={working} onClick={()=>{openRequest.current++;setSelected(null);setDriveId('');setPlacing(false);setMovingId(null);setFullMap(false);}}>← Tagasi jahipäevade juurde</button>
  <h3>{selected.title}</h3>
  {(clubRole==='owner'||clubRole==='admin')&&selected.status!=='finished'&&<div className="field"><span>Määra jahijuht</span><select value={leaderChoice||selected.leader_id} onChange={e=>setLeaderChoice(e.target.value)}><option value={selected.leader_id}>Praegune jahijuht</option>{choices.filter(p=>p.user_id!==selected.leader_id).map(p=><option key={p.user_id} value={p.user_id}>{p.display_name}</option>)}</select><button type="button" disabled={working||!leaderChoice||leaderChoice===selected.leader_id} onClick={async()=>{setWorking(true);try{await assignHuntLeader(selected.id,leaderChoice);setSelected({...selected,leader_id:leaderChoice});setExisting(await listHunts());setLeaderChoice('');setNotice('Jahijuht määratud.');}catch(e){setNotice(String(e));}finally{setWorking(false);}}}>Salvesta jahijuht</button></div>}
  {canCreate&&<button type="button" disabled={working} onClick={()=>copyPrevious(selected)}>Uus samade osalejatega</button>}<div className="hunt-finish-row"><span className="muted">{selected.status==='finished'?'Jaht lõpetatud':'Staatus: '+(selected.status==='active'?'aktiivne':selected.status==='paused'?'peatatud':'planeeritud')}</span>{canFinish&&selected.status!=='finished'&&<button type="button" className="hunt-finish-button" disabled={working||!canManage} onClick={completeSelectedHunt}>{working?'Palun oota…':'Lõpeta jaht'}</button>}</div>
@@ -111,17 +143,24 @@ export function HuntPlanner({onExit,clubRole='member',entries=[]}:{onExit:()=>vo
  {canManage&&selected.status!=='finished'&&<HuntAccessCodePanel huntId={selected.id} huntTitle={selected.title} canChooseCode={clubRole==='owner'||clubRole==='admin'}/>}
  {canManage&&selected.status!=='finished'&&<div className="hunt-drive-lifecycle"><strong>Ajude olek</strong>{selected.hunt_drives?.slice().sort((a,b)=>a.sequence-b.sequence).map(d=><div className="memberrow" key={d.id}><span>{d.sequence}. {d.title}</span><small>{d.status==='active'?'aktiivne':d.status==='finished'?'lõpetatud':'planeeritud'}</small>{d.status==='active'?<button type="button" disabled={working} onClick={()=>void runLifecycle(()=>finishHuntDrive(d.id),'Aju lõpetati.')}>Lõpeta aju</button>:d.status!=='finished'&&selected.status!=='planned'&&<button type="button" disabled={working||selected.status==='paused'} onClick={()=>void runLifecycle(()=>activateHuntDrive(d.id),d.title+' on aktiivne.')}>Alusta aju</button>}</div>)}</div>}
  <label className="field"><span>Vali aju</span><select value={driveId} onChange={e=>{setDriveId(e.target.value);setPlacing(false);setMovingId(null);}}>{selected.hunt_drives?.slice().sort((a,b)=>a.sequence-b.sequence).map(d=><option key={d.id} value={d.id}>{d.sequence}. {d.title}</option>)}</select></label>
- <h3>Jahimehed ja ajajad</h3>
- {personForm}
- <div className="hunt-counts"><strong>Kütid {positions.filter(pos=>people.some(p=>p.id===pos.assigned_participant_id&&(p.role!=='driver'&&p.role!=='dog_driver'))).length}/{people.filter(p=>(p.role!=='driver'&&p.role!=='dog_driver')).length}</strong><strong>Ajajad {positions.filter(pos=>people.some(p=>p.id===pos.assigned_participant_id&&(p.role==='driver'||p.role==='dog_driver'))).length}/{people.filter(p=>(p.role==='driver'||p.role==='dog_driver')).length}</strong></div>
- <button type="button" onClick={()=>{if(!rosterOpen&&canLinkAccounts)void huntChoices().then(setChoices).catch(e=>setNotice(String(e)));setRosterOpen(!rosterOpen);}}>{rosterOpen?'Sulge püsiv nimekiri':'Halda püsivat nimekirja'}</button>
- {rosterOpen&&<div className="hunt-roster"><h3>Püsiv jahinimekiri</h3>{roster.map(p=><div className="memberrow" key={p.id}><strong>{p.display_name}</strong><select aria-label={p.display_name+' roll'} value={p.default_role} disabled={working||!canCreate} onChange={e=>changeRosterRole(p,e.target.value as 'hunter'|'driver'|'dog_driver')}><option value="hunter">Kütt</option><option value="driver">Ajaja</option><option value="dog_driver">Ajaja koeraga</option></select>{canLinkAccounts&&<select aria-label={p.display_name+' kasutajakonto'} value={p.user_id||''} disabled={working} onChange={e=>void linkAccount(p,e.target.value)}><option value="">Konto sidumata</option>{choices.filter(c=>c.user_id===p.user_id||!roster.some(other=>other.id!==p.id&&other.user_id===c.user_id)).map(c=><option key={c.user_id} value={c.user_id}>{c.display_name}</option>)}</select>}<button type="button" disabled={working||!canCreate} onClick={()=>deleteRosterEntry(p)}>Eemalda nimekirjast</button></div>)}</div>}
  <h3>Vali selle jahi osalejad</h3>
- {roster.map(p=><label className="checkrow" key={p.id}><span>{p.default_role==='dog_driver'?'🦴':p.default_role==='driver'?'👣':'●'} {p.display_name}</span><input type="checkbox" disabled={working||!canManage} checked={people.some(x=>x.roster_id===p.id||!!p.user_id&&x.user_id===p.user_id)} onChange={e=>toggleParticipant(p,e.target.checked)}/></label>)}
-
- <div className="field"><span>Lisa seltsi liige</span><select value={personChoice} onChange={e=>setPersonChoice(e.target.value)}><option value="">Vali jahimees</option>{choices.filter(c=>!people.some(p=>p.user_id===c.user_id)).map(c=><option key={c.user_id} value={c.user_id}>{c.display_name}</option>)}</select>
- <select value={personRole} onChange={e=>setPersonRole(e.target.value as 'hunter'|'driver'|'dog_driver')}><option value="hunter">Kütt</option><option value="driver">Ajaja</option><option value="dog_driver">Ajaja koeraga</option></select>
- <button type="button" disabled={working||!canManage||!personChoice} onClick={addPerson}>Lisa osaleja</button></div>
+ <div className="hunt-counts"><strong>Kütid {positions.filter(pos=>people.some(p=>p.id===pos.assigned_participant_id&&(p.role!=='driver'&&p.role!=='dog_driver'))).length}/{people.filter(p=>(p.role!=='driver'&&p.role!=='dog_driver')).length}</strong><strong>Ajajad {positions.filter(pos=>people.some(p=>p.id===pos.assigned_participant_id&&(p.role==='driver'||p.role==='dog_driver'))).length}/{people.filter(p=>(p.role==='driver'||p.role==='dog_driver')).length}</strong></div>
+ {attendanceReady?<div>
+  <HuntAttendanceList label="Jahiseltsi liikmed" rows={attendance.confirmed} other={attendance.unlinked}
+   otherLabel="Püsiva nimekirja sidumata nimed ja varem lisatud kontod" participants={people} disabled={working||!canManage} onToggle={toggleParticipant}
+   before={canManage&&attendance.confirmed.some(row=>row.kind==='member')&&<label className="field"><span>Uue osaleja roll, kui püsivas nimekirjas rolli pole</span><select value={personRole} disabled={working} onChange={e=>setPersonRole(e.target.value as typeof personRole)}>{roleOptions}</select></label>}/>
+  <HuntAttendanceList label="Külalised" rows={attendance.namedGuests} participants={people} disabled={working||!canManage} onToggle={toggleParticipant}>
+   {canManage&&<form onSubmit={e=>{e.preventDefault();addGuest();}}>
+    <p className="muted">Lisa nimi ja märgi linnuke. Külaline lisatakse ainult sellele jahile, ilma kasutajakontota.</p>
+    <label className="field"><span>Külalise nimi</span><input value={guestName} disabled={working} maxLength={120} onChange={e=>setGuestName(e.target.value)} required/></label>
+    <label className="field"><span>Külalise roll</span><select value={guestRole} disabled={working} onChange={e=>setGuestRole(e.target.value as typeof guestRole)}>{roleOptions}</select></label>
+    <button type="submit" disabled={working||!guestName.trim()}>Lisa külalise nimi</button>
+   </form>}
+  </HuntAttendanceList>
+ </div>:<p className="muted">{notice?'Osalejate valik pole saadaval.':'Laadin osalejate valikut…'}</p>}
+ {notice&&<p role="status" className="notice">{notice}</p>}
+ <button type="button" onClick={()=>{if(!rosterOpen&&canLinkAccounts)void huntChoices().then(setChoices).catch(e=>setNotice(String(e)));setRosterOpen(!rosterOpen);}}>{rosterOpen?'Sulge püsiv nimekiri':'Halda püsivat nimekirja'}</button>
+ {rosterOpen&&<div className="hunt-roster"><h3>Püsiv jahinimekiri</h3>{personForm}{roster.map(p=><div className="memberrow" key={p.id}><strong>{p.display_name}</strong><select aria-label={p.display_name+' roll'} value={p.default_role} disabled={working||!canCreate} onChange={e=>changeRosterRole(p,e.target.value as 'hunter'|'driver'|'dog_driver')}><option value="hunter">Kütt</option><option value="driver">Ajaja</option><option value="dog_driver">Ajaja koeraga</option></select>{canLinkAccounts&&<select aria-label={p.display_name+' kasutajakonto'} value={p.user_id||''} disabled={working} onChange={e=>void linkAccount(p,e.target.value)}><option value="">Konto sidumata</option>{choices.filter(c=>c.user_id===p.user_id||!roster.some(other=>other.id!==p.id&&other.user_id===c.user_id)).map(c=><option key={c.user_id} value={c.user_id}>{c.display_name}</option>)}</select>}<button type="button" disabled={working||!canCreate} onClick={()=>deleteRosterEntry(p)}>Eemalda nimekirjast</button></div>)}</div>}
  {people.map(p=><div className="memberrow" key={p.id}><strong>{p.display_name}</strong><small>{p.role==='dog_driver'?'Ajaja koeraga':(p.role==='driver'||p.role==='dog_driver')?'Ajaja':p.role==='leader'?'Jahijuht':'Kütt'}</small><button type="button" disabled={working||!canManage} onClick={()=>removePerson(p)}>Eemalda</button></div>)}
  <h3>Positsioonid kaardil</h3>
  <p className="muted">Vali kütt või ajaja ja vajuta „Lisa positsioon”. Seejärel puuduta kaardil asukohta. Nimed on kaardil pidevalt nähtavad. Kaardipunkt ei asenda jahiohutuse kontrolli.</p>
@@ -132,7 +171,6 @@ export function HuntPlanner({onExit,clubRole='member',entries=[]}:{onExit:()=>vo
  {fullMap&&<div className="hunt-fullscreen"><div className="hunt-fullscreen-bar"><button className="hunt-map-back" type="button" onClick={()=>{setFullMap(false);setPlacing(false);setMovingId(null);onExit();}}>← Tagasi põhikaardile</button><strong>{selected.title} · {people.length} osalejat</strong><button type="button" onClick={()=>setFullMap(false)}>Planeerimine</button></div><div className="hunt-fullscreen-map">{canManage&&selected.hunt_drives.find(d=>d.id===driveId)?.area_geojson&&<button type="button" style={{position:'absolute',right:12,top:12,zIndex:7}} disabled={working} onClick={()=>{if(window.confirm('Eemaldada selle aju ala?'))void saveDriveArea(null);}}>Kustuta aju ala</button>}<HuntPositionMap entries={entries} positions={positions} people={people} driveArea={selected.hunt_drives.find(d=>d.id===driveId)?.area_geojson||null} onAreaDraw={area=>void saveDriveArea(area)} onPlace={placePosition} canEdit={canManage&&!working} onAssign={(id,personId)=>{if(canManage&&!working)void assign(id,personId);}} onMove={id=>{if(!canManage||working)return;setMovingId(id);setPlacing(false);}}/></div><div className="hunt-fullscreen-list" role="group" aria-label="Vali paigutatav osaleja" style={{display:'flex',flexWrap:'nowrap',overflowX:'auto',minWidth:0,maxWidth:'100%',gap:8}}>{people.map(p=>{const current=positions.find(pos=>pos.assigned_participant_id===p.id);const active=!!((placing&&positionPerson===p.id)||(movingId&&current?.id===movingId));return <button type="button" key={p.id} aria-pressed={active} aria-label={p.display_name+(current?' – paigutatud':' – paigutamata')} style={{flex:'0 0 auto',width:'auto',maxWidth:'none',whiteSpace:'nowrap',background:active?'#f5c4d5':current?'#eaf7ee':'#fff',borderColor:active?'#e89ab5':current?'#b9ddc5':undefined,color:'#173e32'}} onClick={()=>{setPositionPerson(p.id);setMovingId(current?.id||null);setPlacing(!current);}}>{p.display_name}</button>;})}</div></div>}
  {canManage&&driveId&&<HuntOrderPanel key={driveId+'-'+positions.map(p=>p.id+':'+p.number+':'+p.assigned_participant_id+':'+p.location.coordinates.join(',')).join('|')+'-'+people.map(p=>p.id+':'+p.role).join('|')} driveId={driveId} positions={positions} people={people} disabled={working} onSaved={async()=>{setPositions(await huntPositions(driveId));setNotice('Küttide järjestus kinnitatud. Kohanumbrid on uuendatud.');}}/>}
  {positions.map(p=><div className="memberrow" key={p.id}><strong>K{p.number}</strong><select aria-label={'Positsiooni '+p.number+' osaleja'} disabled={working||!canManage} value={p.assigned_participant_id||''} onChange={e=>assign(p.id,e.target.value)}><option value="">Vaba</option>{people.map(person=><option key={person.id} value={person.id}>{person.display_name}</option>)}</select><button type="button" disabled={working||!canManage} onClick={()=>{setPlacing(false);setMovingId(p.id);setFullMap(true);}}>Muuda asukohta</button><button type="button" disabled={working||!canManage} onClick={()=>deletePosition(p)}>Kustuta punkt</button></div>)}
- {notice&&<p role="status" className="notice">{notice}</p>}
  </div>}
  {!selected&&<>
  {personForm}
