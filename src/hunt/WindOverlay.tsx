@@ -8,8 +8,15 @@ export function WindOverlay({map,reading,error,now}:WindOverlayState&{map:Map}){
  useEffect(()=>{const view=map.getView(),update=()=>setRotation(view.getRotation());update();view.on('change:rotation',update);return()=>view.un('change:rotation',update);},[map]);
  const current=windIsCurrent(reading,now)&&!error;
  const calm=current&&reading!.speed<0.3;
- return <>
-  {current&&!calm&&<svg className="wind-map-arrows" aria-hidden="true" width="100%" height="100%"><defs><pattern id={id} width="160" height="160" patternUnits="userSpaceOnUse"><g transform={`translate(80 80) rotate(${windFlowDegrees(reading!.direction,rotation)})`}><path d="M0 23V-23M-10-12L0-23 10-12" fill="none" stroke="#173e32" strokeOpacity=".62" strokeWidth="5.5" strokeLinecap="round" strokeLinejoin="round"/><path d="M0 23V-23M-10-12L0-23 10-12" fill="none" stroke="white" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round"/></g></pattern></defs><rect width="100%" height="100%" fill={`url(#${id})`}/></svg>}
-
- </>;
+ if(!current||calm)return null;
+ return <svg className="wind-map-arrows" aria-hidden="true" width="100%" height="100%">
+  <defs>
+   <pattern id={id} width="160" height="160" patternUnits="userSpaceOnUse">
+    <g transform={`translate(80 80) rotate(${windFlowDegrees(reading!.direction,rotation)})`}>
+     <path d="M0-23 11-7H3v30h-6V-7h-8Z" fill="#71d5ff" stroke="#142331" strokeWidth="2.5" strokeLinejoin="round"/>
+    </g>
+   </pattern>
+  </defs>
+  <rect width="100%" height="100%" fill={`url(#${id})`}/>
+ </svg>;
 }
