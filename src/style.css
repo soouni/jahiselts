@@ -151,7 +151,7 @@ button.brand:focus-visible,.overview-close:focus-visible{outline:3px solid #e891
 .hunt-wind-control{display:flex;align-items:center;gap:8px;flex-shrink:0}.hunt-wind-speed{white-space:nowrap;padding:7px 10px;background:#fffffff2;border-radius:10px;font-size:14px;font-weight:750;color:var(--ink);font-variant-numeric:tabular-nums}.hunt-active.is-measuring .hunt-dock{z-index:24}
 @media(max-height:520px) and (max-width:760px){.hunt-active.is-measuring .hunt-dock{display:grid}}
 
-.wind-map-arrows{position:absolute;inset:0;z-index:2;pointer-events:none;opacity:.72}
+.wind-map-arrows{position:absolute;inset:0;z-index:2;pointer-events:none}
 
 @media(min-height:521px){.hunt-active .measure-panel{max-height:calc(100dvh - 260px)}}
 @media(max-width:760px) and (min-height:521px){.hunt-active .measure-panel{max-height:calc(100dvh - 300px)}}
