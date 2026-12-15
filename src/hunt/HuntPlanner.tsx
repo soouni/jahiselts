@@ -86,7 +86,7 @@ export function HuntPlanner({onExit,clubRole='member',entries=[]}:{onExit:()=>vo
     await removeHuntPerson(participant.id);
     if(choice.kind==='guest')setGuestNames(rows=>({...rows,[selected.id]:[...(rows[selected.id]??[]).filter(p=>normalizedName(p.display_name)!==normalizedName(choice.person.display_name)),choice.person]}));
    }else if(choice.kind==='roster')await addRosterParticipant(selected.id,choice.person);
-   else await addHuntPerson(selected.id,choice.kind==='member'?choice.person:{user_id:null,display_name:choice.person.display_name},choice.kind==='guest'?choice.person.role:personRole);
+   else await addHuntPerson(selected.id,choice.kind==='member'?choice.person:{user_id:null,display_name:choice.person.display_name},choice.kind==='guest'?choice.person.role:choice.person.hunt_category==='guest'?guestRole:personRole);
    setPeople(await huntPeople(selected.id));
    if(driveId)setPositions(await huntPositions(driveId));
   }catch(e){setNotice(String(e));}finally{setWorking(false);}
@@ -149,11 +149,11 @@ export function HuntPlanner({onExit,clubRole='member',entries=[]}:{onExit:()=>vo
   <HuntAttendanceList label="Jahiseltsi liikmed" rows={attendance.confirmed} other={attendance.unlinked}
    otherLabel="Püsiva nimekirja sidumata nimed ja varem lisatud kontod" participants={people} disabled={working||!canManage} onToggle={toggleParticipant}
    before={canManage&&attendance.confirmed.some(row=>row.kind==='member')&&<label className="field"><span>Uue osaleja roll, kui püsivas nimekirjas rolli pole</span><select value={personRole} disabled={working} onChange={e=>setPersonRole(e.target.value as typeof personRole)}>{roleOptions}</select></label>}/>
-  <HuntAttendanceList label="Külalised" rows={attendance.namedGuests} participants={people} disabled={working||!canManage} onToggle={toggleParticipant}>
+  <HuntAttendanceList label="Külalised" rows={attendance.namedGuests} participants={people} disabled={working||!canManage} onToggle={toggleParticipant}
+   before={canManage&&<label className="field"><span>Külalise roll</span><select value={guestRole} disabled={working} onChange={e=>setGuestRole(e.target.value as typeof guestRole)}>{roleOptions}</select></label>}>
    {canManage&&<form onSubmit={e=>{e.preventDefault();addGuest();}}>
     <p className="muted">Lisa nimi ja märgi linnuke. Külaline lisatakse ainult sellele jahile, ilma kasutajakontota.</p>
     <label className="field"><span>Külalise nimi</span><input value={guestName} disabled={working} maxLength={120} onChange={e=>setGuestName(e.target.value)} required/></label>
-    <label className="field"><span>Külalise roll</span><select value={guestRole} disabled={working} onChange={e=>setGuestRole(e.target.value as typeof guestRole)}>{roleOptions}</select></label>
     <button type="submit" disabled={working||!guestName.trim()}>Lisa külalise nimi</button>
    </form>}
   </HuntAttendanceList>
