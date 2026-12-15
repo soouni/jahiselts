@@ -49,6 +49,11 @@ export function CodeGate({notice='',onGuest,onLogin,onPublicMap}:Props){
     <button type="button" className="subtle" onClick={onLogin}><LogIn size={16}/> Jahijuht või admin: logi sisse</button>
     <button type="button" className="subtle" onClick={onPublicMap}><MapPinned size={16}/> Vaata avalikku jahiala kaarti</button>
    </div>
+   <details className="code-gate-install">
+    <summary>Lisa jahikaart avaekraanile</summary>
+    <p><strong>Android (Chrome):</strong> ava kolme punkti menüü ja vali paigaldamine või avaekraanile lisamine.</p>
+    <p><strong>iPhone (Safari):</strong> vali Jaga → Lisa avaekraanile ja lülita sisse „Ava veebirakendusena“, kui seda pakutakse.</p>
+   </details>
   </form>
  </main>;
 }
