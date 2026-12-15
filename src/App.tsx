@@ -16,6 +16,8 @@ import {
   placeHuntParticipant,
   listRoster,
   saveHuntPersonCategory,
+  removeUnlinkedRosterPerson,
+  renameUnlinkedRosterPerson,
   type RosterPerson,
   listHunts,
   huntPeople,
@@ -1402,6 +1404,32 @@ export function App({ startLogin = false, onCodeEntry }: { startLogin?: boolean;
       if ('rosterId' in target) setClubRoster(rows => rows.map(p => p.id === target.rosterId ? { ...p, hunt_category: category } : p));
       else setMembers(rows => rows.map(p => p.email === target.email ? { ...p, hunt_category: category } : p));
       show('Kuuluvus salvestatud. Kaardi ligipääs jäi samaks.');
+      return true;
+    } catch (e) {
+      show(errorMessage(e));
+      return false;
+    } finally { setBusy(false); }
+  }
+  async function renameClubRosterEntry(id: string, expectedName: string, name: string) {
+    if (!db || busy || !canManageClub) return false;
+    setBusy(true);
+    try {
+      const display_name = await renameUnlinkedRosterPerson(id, expectedName, name);
+      setClubRoster(rows => rows.map(p => p.id === id ? { ...p, display_name } : p));
+      show('Nimi salvestatud.');
+      return true;
+    } catch (e) {
+      show(errorMessage(e));
+      return false;
+    } finally { setBusy(false); }
+  }
+  async function removeClubRosterEntry(id: string) {
+    if (!db || busy || !canManageClub) return false;
+    setBusy(true);
+    try {
+      await removeUnlinkedRosterPerson(id);
+      setClubRoster(rows => rows.filter(p => p.id !== id));
+      show('Kirje eemaldati jahinimekirjast.');
       return true;
     } catch (e) {
       show(errorMessage(e));
@@ -3321,7 +3349,7 @@ export function App({ startLogin = false, onCodeEntry }: { startLogin?: boolean;
         {panel === 'members' && member && canManageClub && (
           <Modal title="Seltsi liikmed" onClose={() => setPanel('menu')}>
             <ClubMembers members={members} roster={clubRoster} onSaveCategory={members.some(p => p.hunt_category !== undefined) ? saveClubCategory : undefined} actor={member} uid={uid} busy={busy} onUpdate={updateMember}
-              onSaveDetails={saveMemberDetails} onBack={() => setPanel('menu')} />
+              onSaveDetails={saveMemberDetails} onRenameRoster={renameClubRosterEntry} onRemoveRoster={removeClubRosterEntry} onBack={() => setPanel('menu')} />
           </Modal>
         )}
         {panel === 'map-admin' && canManageClub && (

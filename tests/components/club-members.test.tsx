@@ -1,6 +1,8 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { ClubMembers } from '../../src/ui/ClubMembers';
+import { useState } from 'react';
+import type { RosterPerson } from '../../src/hunt/api';
 import type { Member } from '../../src/types';
 
 const member: Member = { user_id: 'm', email: 'login@example.test', contact_email: 'contact@example.test', display_name: 'Karl Näidis', role: 'member', active: true };
@@ -77,4 +79,57 @@ it('includes persistent roster names without granting accounts and keeps classif
   fireEvent.click(screen.getByRole('button',{name:'Salvesta kuuluvus'}));
   expect(onSaveCategory).toHaveBeenCalledWith({rosterId:'p'},'member');
   expect(onUpdate).not.toHaveBeenCalled();
+});
+
+it('distinguishes identical roster names and only removes the confirmed unlinked entry', async () => {
+  const fixtures: RosterPerson[] = [
+    { id: 'keep', user_id: null, display_name: 'Topelt Näidis', default_role: 'hunter', created_at: '2026-12-14T07:15:00Z' },
+    { id: 'remove', user_id: null, display_name: 'Topelt Näidis', default_role: 'hunter', created_at: '2026-12-15T07:15:00Z' },
+    { id: 'linked', user_id: 'linked-account', display_name: 'Seotud Näidis', default_role: 'hunter' },
+  ];
+  const remove = vi.fn(async (_id: string) => true);
+  const rename = vi.fn(async (_id: string, _expected: string, _name: string) => true);
+  function Fixture() {
+    const [roster, setRoster] = useState(fixtures);
+    return <ClubMembers actor={owner} uid={owner.user_id!} members={[owner,member]} busy={false} roster={roster}
+      onSaveCategory={vi.fn()} onUpdate={vi.fn()} onSaveDetails={vi.fn()} onBack={vi.fn()}
+      onRenameRoster={async (id, expectedName, name) => {
+        if (!await rename(id, expectedName, name)) return false;
+        setRoster(rows => rows.map(row => row.id === id ? { ...row, display_name: name } : row));
+        return true;
+      }}
+      onRemoveRoster={async id => {
+        if (!await remove(id)) return false;
+        setRoster(rows => rows.filter(row => row.id !== id));
+        return true;
+      }}/>;
+  }
+  render(<Fixture />);
+  fireEvent.click(screen.getByRole('button', { name: /Seotud Näidis/ }));
+  expect(screen.queryByRole('button', { name: 'Eemalda jahinimekirjast…' })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Tagasi nimekirja' }));
+  const duplicates = screen.getAllByRole('button', { name: /Topelt Näidis/ });
+  expect(duplicates).toHaveLength(2);
+  expect(duplicates[0].textContent).not.toBe(duplicates[1].textContent);
+  fireEvent.click(duplicates[1]);
+  fireEvent.click(screen.getByRole('button', { name: 'Eemalda jahinimekirjast…' }));
+  expect(remove).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: 'Tühista' }));
+  expect(remove).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: 'Eemalda jahinimekirjast…' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Kinnita eemaldamine' }));
+  await waitFor(() => expect(screen.getAllByRole('button', { name: /Topelt Näidis/ })).toHaveLength(1));
+  expect(remove).toHaveBeenCalledExactlyOnceWith('remove');
+  fireEvent.click(screen.getByRole('button', { name: /Topelt Näidis/ }));
+  fireEvent.click(screen.getByRole('button', { name: 'Muuda nime' }));
+  const field = screen.getByRole('textbox', { name: 'Nimi jahinimekirjas' });
+  fireEvent.change(field, { target: { value: '  Parandatud   Näidis  ' } });
+  expect(rename).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: 'Salvesta nimi' }));
+  await screen.findByRole('heading', { name: 'Parandatud Näidis' });
+  expect(rename).toHaveBeenCalledExactlyOnceWith('keep', 'Topelt Näidis', 'Parandatud Näidis');
+  fireEvent.click(screen.getByRole('button', { name: 'Tagasi nimekirja' }));
+
+  fireEvent.click(screen.getByRole('button', { name: /Karl Näidis/ }));
+  expect(screen.queryByRole('button', { name: 'Eemalda jahinimekirjast…' })).toBeNull();
 });
