@@ -35,7 +35,7 @@ self.addEventListener('fetch',event=>{
  if(/\.(?:geojson|xml)$/.test(url.pathname)){
   event.respondWith((async()=>{const cache=await caches.open(SHELL);try{const response=await fetch(req);if(response.ok){try{await cache.put(req,response.clone());}catch{}return response;}const saved=await cache.match(req);return saved||response;}catch{return await cache.match(req)||Response.error();}})());return;
  }
- if(/\.(?:js|css|svg|png|woff2?|json)$/.test(url.pathname)){
+ if(/\.(?:js|css|svg|png|webp|webmanifest|woff2?|json)$/.test(url.pathname)){
   event.respondWith(caches.open(SHELL).then(async cache=>{
    const saved=await cache.match(req);if(saved)return saved;
    const response=await fetch(req);if(response.ok)try{await cache.put(req,response.clone());}catch{}return response;

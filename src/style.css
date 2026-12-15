@@ -187,6 +187,10 @@ a.menurow:hover{background:var(--soft)}
 .code-gate-field input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:text;font-size:16px}
 .code-gate-links{margin-top:14px;border-top:1px solid #e8eee6;padding-top:6px;display:grid}
 .code-gate-links .subtle{justify-content:flex-start;gap:8px}
+.code-gate-install{margin-top:8px;font-size:.875rem;line-height:1.45;color:#294a3d}
+.code-gate-install summary{cursor:pointer;padding:8px 0}
+.code-gate-install p{margin:4px 0 8px}
+@media (display-mode:standalone){.code-gate-install{display:none}}
 .guest-brand{pointer-events:auto;cursor:default}
 .guest-sheet{bottom:146px}
 .guest-sheet h2{margin:0 36px 4px 0;font-size:19px}
