@@ -1,6 +1,7 @@
 import clubLogo from './assets/parnjoe-jahiselts.webp';
 import { Modal, Field, ToastContext } from './ui/Modal';
 import { ClubMembers } from './ui/ClubMembers';
+import { PhoneMapTools } from './ui/PhoneMapTools';
 import type { HuntPersonCategory, HuntPersonCategoryTarget } from './hunt/personCategory';
 import { icons } from './ui/kindIcons';
 import { composeHuntMarkers } from './hunt/composeMarkers';
@@ -82,7 +83,6 @@ import {
   Wind,
   CloudSun,
   CalendarDays,
-  SlidersHorizontal,
   Plus,
 } from 'lucide-react';
 import { HuntActionDock, MapActionDock } from './ui/ActionDocks';
@@ -1734,10 +1734,16 @@ export function App({ startLogin = false, onCodeEntry }: { startLogin?: boolean;
               </aside>
             )}
             {mapWindEnabled&&<div className="phone-forecast"><MapWindSlider forecast={mapWind} id="phone-wind-slider"/></div>}
-            <nav className="phone-map-dock" aria-label="Kaardi kiirtoimingud">
-              <button type="button" onClick={()=>setPanel('tools')}><SlidersHorizontal size={19}/> Tööriistad</button>
-              {(member||onCodeEntry)&&<button type="button" className="phone-primary" onClick={()=>setPanel('hunt-menu')}><CalendarDays size={19}/> Jaht</button>}
-            </nav>
+            {!overviewOpen && <PhoneMapTools
+              wind={mapWindEnabled}
+              onSearch={()=>{setQuery('');setSearchMode(member?'club':'official');setPanel('search');}}
+              onWeather={()=>{setOverviewOpen(false);setPanel('weather');}}
+              onWind={()=>setMapWindEnabled(v=>!v)}
+              onMeasure={()=>{setPanel('');setOverviewOpen(false);setOfficialSelection(null);setSelected(null);setMeasuring(true);}}
+            />}
+            {(member||onCodeEntry) && <nav className="phone-map-dock" aria-label="Kaardi kiirtoimingud">
+              <button type="button" className="phone-primary" onClick={()=>setPanel('hunt-menu')}><CalendarDays size={19}/> Jaht</button>
+            </nav>}
           </>
         )}
         {!huntMode && offlinePosition && (
@@ -2649,15 +2655,6 @@ export function App({ startLogin = false, onCodeEntry }: { startLogin?: boolean;
             {member&&<button type="button" className="menurow" disabled={huntLoading} onClick={()=>{setPanel('');void activateHunt();}}><CalendarDays/><span>Ava jahivaade</span><ChevronRight size={17}/></button>}
           </Modal>
         )}
-        {panel === 'tools' && (
-          <Modal title="Tööriistad" onClose={()=>setPanel('')} className="phone-tool-sheet">
-            <button type="button" className="menurow" onClick={()=>{setQuery('');setSearchMode(member?'club':'official');setPanel('search');}}><Search/><span>Otsi kaardilt</span><ChevronRight size={17}/></button>
-            <button type="button" className="menurow" onClick={()=>{setOverviewOpen(false);setPanel('weather');}}><CloudSun/><span>Ilm</span><ChevronRight size={17}/></button>
-            <button type="button" className="menurow" aria-pressed={mapWindEnabled} onClick={()=>{setMapWindEnabled(v=>!v);setPanel('');}}><Wind/><span>{mapWindEnabled?'Peida tuulesuund':'Tuulesuund'}</span><ChevronRight size={17}/></button>
-            <button type="button" className="menurow" onClick={()=>{setPanel('');setOverviewOpen(false);setOfficialSelection(null);setSelected(null);setMeasuring(true);}}><Ruler/><span>Mõõda</span><ChevronRight size={17}/></button>
-            {member&&member.role!=='viewer'&&<button type="button" className="menurow" onClick={()=>setPanel('add')}><Plus/><span>Lisa kaardile</span><ChevronRight size={17}/></button>}
-          </Modal>
-        )}
         {panel === 'layers' && (
           <Modal title="Kaardi sisu" onClose={() => setPanel('')}>
             <Field label="Aluskaart">
@@ -3308,6 +3305,9 @@ export function App({ startLogin = false, onCodeEntry }: { startLogin?: boolean;
                 <Layers /><span><strong>Kaardi haldus</strong><small>Kihid, eksport, prügikast ja ajalugu</small></span><ChevronRight />
               </button>
             </>}
+            {member.role !== 'viewer' && <button className="menurow phone-menu-add" type="button" onClick={() => setPanel('add')}>
+              <Plus /><span>Lisa kaardile</span><ChevronRight />
+            </button>}
             <button className="menurow" type="button" onClick={() => setPanel('account')}>
               <UserRound /><span><strong>Minu konto</strong><small>Kasutajanimi, parool ja väljalogimine</small></span><ChevronRight />
             </button>
