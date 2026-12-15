@@ -14,7 +14,7 @@
 .phone-map-app .phone-map-rail{display:grid;position:absolute;right:11px;top:calc(117px + env(safe-area-inset-top));z-index:7;gap:8px}
 .phone-map-app :is(.phone-map-rail,.phone-map-tools,.phone-map-dock) button{min-width:44px;min-height:44px;border:0;border-radius:12px;background:var(--phone-surface);color:#234735;box-shadow:var(--phone-shadow);display:flex;align-items:center;justify-content:center;gap:8px;font-size:14px;font-weight:730}
 .phone-map-app .phone-map-rail button{width:44px;height:44px;padding:0;box-sizing:border-box}
-.phone-map-app :is(.phone-map-rail,.phone-map-tools) button[aria-pressed=true]{background:#e5f1ff;color:#185282}
+.phone-map-app :is(.phone-map-rail,.phone-map-tools) button:is([aria-pressed=true],[aria-expanded=true]){background:#e5f1ff;color:#185282}
 /* Below the logo and scale, clear of the controls on the right. */
 .phone-map-app .phone-map-tools{display:grid;position:absolute;left:12px;top:calc(99px + env(safe-area-inset-top));z-index:7;gap:6px}
 .phone-map-app .phone-map-tools button{width:48px;height:44px;padding:2px;box-sizing:border-box;flex-direction:column;gap:2px;font-size:11px;line-height:1;font-weight:720}
@@ -38,4 +38,17 @@
 @media (max-width:760px) and (min-height:481px) and (max-height:590px){
 .phone-map-app .phone-map-tools{grid-template-columns:repeat(2,48px)}
 .phone-map-app:has(.phone-map-tools) .basemap-error{left:122px}
+}
+
+/* A weather card, not a blocking dialog: its map toggle stays available. */
+.map-weather-card{position:absolute;z-index:21;left:50%;bottom:131px;transform:translateX(-50%);width:min(540px,calc(100% - 24px));max-height:min(65dvh,calc(100dvh - 157px));overflow:auto;overscroll-behavior:contain;border:1px solid #dce3df;border-radius:16px;background:#fff;color:var(--ink);box-shadow:var(--shadow)}
+.map-weather-card>header{position:sticky;top:0;z-index:1;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:4px 10px 4px 14px;border-bottom:1px solid #edf0eb;background:#fff}
+.map-weather-card>header h2{margin:0;font-size:17px}
+.map-weather-card>header button{width:44px;min-height:44px;padding:0}
+.map-weather-card .weather-panel{padding:10px 14px 14px}
+@media (max-width:760px) and (min-height:481px){
+.phone-map-app .map-weather-card{bottom:calc(102px + env(safe-area-inset-bottom));max-height:min(65dvh,calc(100dvh - 315px - env(safe-area-inset-top) - env(safe-area-inset-bottom)))}
+}
+@media (max-width:760px) and (min-height:481px) and (max-height:590px){
+.phone-map-app .map-weather-card{max-height:min(65dvh,calc(100dvh - 260px - env(safe-area-inset-top) - env(safe-area-inset-bottom)))}
 }

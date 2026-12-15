@@ -47,7 +47,10 @@ test('hunt tools retain circular controls and a scrollable rail',()=>{
 test('locate and weather buttons live in the left tool column; weather is open to guests',()=>{
  assert.match(app,/<nav\s+className="hunt-mode-switch"/);
  assert.match(app,/aria-label="Näita minu asukohta kaardil"/);
- assert.match(app,/\{panel\s*===\s*'weather'\s*&&\s*\(?\s*<Modal/);
+ assert.match(app,/\{panel\s*===\s*'weather'\s*&&\s*<MapWeatherCard/);
+ const weather=readFileSync(new URL('../src/ui/MapWeatherCard.tsx',import.meta.url),'utf8');
+ assert.match(weather,/<section id="map-weather-card"/);
+ assert.doesNotMatch(weather,/showModal|<dialog/);
  assert.doesNotMatch(app,/panel\s*===\s*'weather'\s*&&\s*member/);
  const planner=readFileSync(new URL('../src/hunt/HuntPlanner.tsx',import.meta.url),'utf8');
  assert.equal((planner.match(/copyPrevious\(/g)||[]).length,2);

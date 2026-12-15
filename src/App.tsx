@@ -8,7 +8,7 @@ import { composeHuntMarkers } from './hunt/composeMarkers';
 import { matchingParticipant } from './hunt/roster';
 import { offlineMapMessage } from './offlineSummary';
 import { nearestEntryLabel } from './nearest';
-import { WeatherPanel } from './WeatherPanel';
+import { MapWeatherCard } from './ui/MapWeatherCard';
 import { MapWindSlider, useMapWindForecast } from './ui/MapWindForecast';
 import { parnjoeWindUrl, windIsCurrent, type WindReading } from './hunt/wind';
 import { PersonalNavigation } from './hunt/PersonalNavigation';
@@ -261,6 +261,7 @@ export function App({ startLogin = false, onCodeEntry }: { startLogin?: boolean;
     [huntEditable, setHuntEditable] = useState(false),
     [huntSelectedId, setHuntSelectedId] = useState<string | null>(null),
     [huntMovingId, setHuntMovingId] = useState<string | null>(null);
+  const weatherToggle = useRef<HTMLButtonElement>(null);
   const huntSession = useRef(0);
   const huntActive = useRef(false);
   const [huntMode, setHuntMode] = useState(false),
@@ -1521,6 +1522,17 @@ export function App({ startLogin = false, onCodeEntry }: { startLogin?: boolean;
       setBusy(false);
     }
   }
+  function toggleMapWeather(button: HTMLButtonElement) {
+    weatherToggle.current = button;
+    setOverviewOpen(false);
+    setPanel(current => current === 'weather' ? '' : 'weather');
+  }
+
+  function closeMapWeather() {
+    setPanel('');
+    weatherToggle.current?.focus();
+  }
+
   return (
     <ToastContext.Provider value={toast}>
       <main
@@ -1736,8 +1748,9 @@ export function App({ startLogin = false, onCodeEntry }: { startLogin?: boolean;
             {mapWindEnabled&&<div className="phone-forecast"><MapWindSlider forecast={mapWind} id="phone-wind-slider"/></div>}
             {!overviewOpen && <PhoneMapTools
               wind={mapWindEnabled}
+              weatherOpen={panel === 'weather'}
               onSearch={()=>{setQuery('');setSearchMode(member?'club':'official');setPanel('search');}}
-              onWeather={()=>{setOverviewOpen(false);setPanel('weather');}}
+              onWeather={event=>toggleMapWeather(event.currentTarget)}
               onWind={()=>setMapWindEnabled(v=>!v)}
               onMeasure={()=>{setPanel('');setOverviewOpen(false);setOfficialSelection(null);setSelected(null);setMeasuring(true);}}
             />}
@@ -2182,10 +2195,9 @@ export function App({ startLogin = false, onCodeEntry }: { startLogin?: boolean;
               className="hunt-round-button"
               aria-label="Ilmateade"
               title="Ilmateade"
-              onClick={() => {
-                setOverviewOpen(false);
-                setPanel('weather');
-              }}
+              aria-expanded={panel === 'weather'}
+              aria-controls={panel === 'weather' ? 'map-weather-card' : undefined}
+              onClick={event => toggleMapWeather(event.currentTarget)}
             >
               <CloudSun />
               <span className="tool-caption">Ilm</span>
@@ -3278,11 +3290,7 @@ export function App({ startLogin = false, onCodeEntry }: { startLogin?: boolean;
             <HuntPlanner entries={visible} clubRole={member.role} onExit={() => setPanel('')} />
           </Modal>
         )}
-        {panel === 'weather' && (
-          <Modal title="Ilmateade" onClose={() => setPanel('')}>
-            <WeatherPanel />
-          </Modal>
-        )}
+        {panel === 'weather' && <MapWeatherCard onClose={closeMapWeather} />}
         {panel === 'password' && member && db && (
           <Modal title="Määra või muuda parool" onClose={() => setPanel('account')}>
             <PasswordSettings
