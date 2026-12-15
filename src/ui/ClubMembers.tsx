@@ -8,10 +8,16 @@ import { MemberDetailsForm } from './MemberDetailsForm';
 import './club-menu.css';
 
 const roles = { owner: 'Omanik', admin: 'Admin', member: 'Liige', viewer: 'Vaataja' } as const;
+const rosterRoles = { hunter: 'Kütt', driver: 'Ajaja', dog_driver: 'Ajaja koeraga' } as const;
+const addedAt = new Intl.DateTimeFormat('et-EE', { dateStyle: 'short', timeStyle: 'medium', timeZone: 'Europe/Tallinn' });
+const addedLabel = (value?: string) => value && Number.isFinite(Date.parse(value)) ? 'Lisatud ' + addedAt.format(new Date(value)) : '';
+const nameKey = (name: string) => name.trim().replace(/\s+/g, ' ').toLocaleLowerCase('et-EE');
 const initial = { name: '', email: '', role: 'member' as Member['role'] };
 type Props = {
   members: Member[];
   roster?: RosterPerson[];
+  onRenameRoster?: (id: string, expectedName: string, name: string) => Promise<boolean>;
+  onRemoveRoster?: (id: string) => Promise<boolean>;
   onSaveCategory?: (target: HuntPersonCategoryTarget, category: HuntPersonCategory) => Promise<boolean>;
   actor: Member;
   uid: string;
@@ -21,7 +27,7 @@ type Props = {
   onBack: () => void;
 };
 
-export function ClubMembers({ members, roster = [], onSaveCategory, actor, uid, busy, onUpdate, onSaveDetails, onBack }: Props) {
+export function ClubMembers({ members, roster = [], onSaveCategory, onRenameRoster, onRemoveRoster, actor, uid, busy, onUpdate, onSaveDetails, onBack }: Props) {
   const [query, setQuery] = useState('');
   const [page, setPage] = useState<'list' | 'detail' | 'add' | 'edit'>('list');
   const [selected, setSelected] = useState('');
@@ -29,6 +35,8 @@ export function ClubMembers({ members, roster = [], onSaveCategory, actor, uid, 
   const [category, setCategory] = useState<HuntPersonCategory | ''>('');
   const [draft, setDraft] = useState(initial);
   const [role, setRole] = useState<Member['role']>('member');
+  const [nameDraft, setNameDraft] = useState<string | null>(null);
+  const [confirmRemoval, setConfirmRemoval] = useState(false);
   const [confirmPause, setConfirmPause] = useState(false);
   const [pausedOpen, setPausedOpen] = useState(false);
   const [duplicate, setDuplicate] = useState(false);
@@ -49,7 +57,7 @@ export function ClubMembers({ members, roster = [], onSaveCategory, actor, uid, 
     <option value="member">Liige</option><option value="viewer">Vaataja</option>
     {actor.role === 'owner' && <option value="admin">Admin</option>}
   </>;
-  const move = (next: typeof page) => { setConfirmPause(false); setPage(next); };
+  const move = (next: typeof page) => { setConfirmPause(false); setConfirmRemoval(false); setNameDraft(null); setPage(next); };
   const back = (label: string, action: () => void) =>
     <button className="club-back" type="button" onClick={action}><ArrowLeft size={17} /> {label}</button>;
   const targetRoster = roster.find(p => p.id === rosterId);
@@ -68,19 +76,43 @@ export function ClubMembers({ members, roster = [], onSaveCategory, actor, uid, 
     onClick={() => { setSelected(m.email); setRosterId(''); setRole(m.role); setCategory(personCategory(m) ?? ''); move('detail'); }}>
     <span><strong>{m.display_name}</strong><small>{roles[m.role]}{m.active && !m.user_id ? ' · Konto sidumata' : ''}</small></span><ChevronRight size={18} />
   </button>;
+  const rosterNames = new Map<string, number>();
+  for (const p of roster) rosterNames.set(nameKey(p.display_name), (rosterNames.get(nameKey(p.display_name)) ?? 0) + 1);
   const directory = [
     ...active.map(m => ({ name: m.display_name, category: personCategory(m), element: row(m) })),
     ...roster.filter(p => !p.user_id || !accountIds.has(p.user_id)).map(p => ({ name: p.display_name, category: p.hunt_category,
       element: <button type="button" key={p.id} className="menurow club-member-row"
         onClick={() => {setSelected('');setRosterId(p.id);setCategory(p.hunt_category ?? '');move('detail');}}>
-        <span><strong>{p.display_name}</strong><small>Jahinimekirjas · kontota</small></span><ChevronRight size={18}/>
+        <span><strong>{p.display_name}</strong><small>Jahinimekirjas · {p.user_id ? 'konto seotud' : 'kontota'}{(rosterNames.get(nameKey(p.display_name)) ?? 0) > 1 && addedLabel(p.created_at) ? ' · ' + addedLabel(p.created_at) : ''}</small></span><ChevronRight size={18}/>
       </button> })),
   ].sort((a,b) => a.name.localeCompare(b.name, 'et'));
   if (page === 'detail' && targetRoster) return <>
     {back('Tagasi nimekirja', () => move('list'))}
     <h3 ref={pageHeading} tabIndex={-1}>{targetRoster.display_name}</h3>
     <p className="muted">Jahinimekirja kirje. Selle muutmine ei loo kasutajakontot.</p>
+    <p className="muted">{[rosterRoles[targetRoster.default_role], addedLabel(targetRoster.created_at)].filter(Boolean).join(' · ')}</p>
+    {!targetRoster.user_id && onRenameRoster && (nameDraft === null ?
+      <button type="button" disabled={busy || confirmRemoval} onClick={() => setNameDraft(targetRoster.display_name)}>Muuda nime</button> :
+      <form className="club-card" onSubmit={async e => {
+        e.preventDefault();
+        const name = nameDraft.trim().replace(/\s+/g, ' ');
+        if (!busy && name && name !== targetRoster.display_name && await onRenameRoster(targetRoster.id, targetRoster.display_name, name)) setNameDraft(null);
+      }}>
+        <Field label="Nimi jahinimekirjas"><input autoFocus required maxLength={120} disabled={busy} value={nameDraft} onChange={e => setNameDraft(e.target.value)} /></Field>
+        <button type="submit" disabled={busy || !nameDraft.trim() || nameDraft.trim().replace(/\s+/g, ' ') === targetRoster.display_name}>Salvesta nimi</button>
+        <button type="button" disabled={busy} onClick={() => setNameDraft(null)}>Tühista</button>
+      </form>)}
     {categoryForm({rosterId: targetRoster.id}, targetRoster.hunt_category)}
+    {!targetRoster.user_id && onRemoveRoster && (confirmRemoval ?
+      <section className="club-card" aria-label="Kirje eemaldamise kinnitus">
+        <p>Kas eemaldada „{targetRoster.display_name}“ püsivast jahinimekirjast? Juba salvestatud jahtide osalejakirjed jäävad alles.</p>
+        <button type="button" disabled={busy} className="club-pause" onClick={async () => {
+          if (await onRemoveRoster(targetRoster.id)) { setRosterId(''); move('list'); }
+        }}>Kinnita eemaldamine</button>
+        <button type="button" disabled={busy} onClick={() => setConfirmRemoval(false)}>Tühista</button>
+      </section> :
+      <button type="button" disabled={busy || nameDraft !== null} className="club-pause" onClick={() => setConfirmRemoval(true)}>Eemalda jahinimekirjast…</button>)}
+
   </>;
 
   if (page === 'add') return <>

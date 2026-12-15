@@ -82,7 +82,7 @@ export async function removeHuntPosition(positionId:string){
  if(error)throw error;
 }
 
-export type RosterPerson={hunt_category?:HuntPersonCategory|null;id:string;user_id:string|null;display_name:string;default_role:'hunter'|'driver'|'dog_driver'};
+export type RosterPerson={hunt_category?:HuntPersonCategory|null;created_at?:string;id:string;user_id:string|null;display_name:string;default_role:'hunter'|'driver'|'dog_driver'};
 export async function listRoster():Promise<RosterPerson[]>{
  if(!db)throw new Error('Andmebaasi ühendus puudub.');
  const {data,error}=await db.from('hunt_roster').select('*').order('display_name');
@@ -112,6 +112,21 @@ export async function addRosterPerson(name:string,role:'hunter'|'driver'|'dog_dr
 export async function removeRosterPerson(id:string){
  if(!db)throw new Error('Andmebaasi ühendus puudub.');
  const {error}=await db.from('hunt_roster').delete().eq('id',id);if(error)throw error;
+}
+export async function renameUnlinkedRosterPerson(id:string,expectedName:string,name:string){
+ if(!db)throw new Error('Andmebaasi ühendus puudub.');
+ const display_name=name.trim().replace(/\s+/g,' ');
+ if(!display_name||display_name.length>120)throw new Error('Sisesta kuni 120 tähemärgiga nimi.');
+ const {data,error}=await db.from('hunt_roster').update({display_name}).eq('id',id).is('user_id',null).eq('display_name',expectedName).select('display_name').maybeSingle();
+ if(error)throw error;
+ if(!data)throw new Error('Kirje on muutunud. Ava nimekiri uuesti.');
+ return data.display_name as string;
+}
+export async function removeUnlinkedRosterPerson(id:string){
+ if(!db)throw new Error('Andmebaasi ühendus puudub.');
+ const {data,error}=await db.from('hunt_roster').delete().eq('id',id).is('user_id',null).select('id').maybeSingle();
+ if(error)throw error;
+ if(!data)throw new Error('Kirje on juba eemaldatud või kasutajakontoga seotud. Ava nimekiri uuesti.');
 }
 export async function setRosterRole(id:string,role:'hunter'|'driver'|'dog_driver'){
  if(!db)throw new Error('Andmebaasi ühendus puudub.');
