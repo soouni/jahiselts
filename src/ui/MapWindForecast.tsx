@@ -53,11 +53,11 @@ export function useMapWindForecast(enabled:boolean,online:boolean){
  return {step,setStep,time,reading,now,message};
 }
 
-export function MapWindSlider({forecast}:{forecast:ReturnType<typeof useMapWindForecast>}){
+export function MapWindSlider({forecast,id='map-wind-slider'}:{forecast:ReturnType<typeof useMapWindForecast>;id?:string}){
  const {step,setStep,time,reading,message}=forecast;
  const hour=clock.format(time);
  const selection=`${step===0?'See tund':'+'+step+' h'} · ${hour}`;
- return <section className="map-wind-slider" id="map-wind-slider" aria-label="Pärnjõe tuuleprognoos">
+ return <section className="map-wind-slider" id={id} aria-label="Pärnjõe tuuleprognoos">
   <div><strong>{selection}</strong><span>{reading&&(reading.speed<0.3?'Tuulevaikus':`${windCardinal(reading.direction)} · ${speed.format(reading.speed)} m/s`)}</span></div>
   <input type="range" min={0} max={HOURS_AHEAD} step={1} value={step} onChange={e=>setStep(Number(e.target.value))}
    aria-label="Tuuleprognoosi tund" aria-valuetext={selection}/>
