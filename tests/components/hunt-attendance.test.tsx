@@ -57,11 +57,19 @@ it('opens the two lists independently and toggles only the selected hunt’s mem
  await waitFor(()=>expect(guest.checked).toBe(true));
  expect(mock.addHuntPerson).toHaveBeenLastCalledWith('hunt',{user_id:null,display_name:'Näidis Külaline'},'driver');
 
- vi.spyOn(window,'confirm').mockReturnValue(true);
+ const confirm=vi.spyOn(window,'confirm').mockReturnValue(false);
  fireEvent.click(guest);
  await waitFor(()=>expect(guest.checked).toBe(false));
- expect(mock.removeHuntPerson).toHaveBeenCalledWith('Näidis Külaline');
+ expect(mock.removeHuntPerson).toHaveBeenCalledExactlyOnceWith('Näidis Külaline');
+ expect(within(guests).getByText('Külalised (0 valitud)')).toBeTruthy();
  expect(member.checked).toBe(true);
+
+ fireEvent.click(member);
+ await waitFor(()=>expect(member.checked).toBe(false));
+ expect(mock.removeHuntPerson).toHaveBeenLastCalledWith('Seltsi Liige');
+ expect(within(members).getByText('Jahiseltsi liikmed (0 valitud)')).toBeTruthy();
+ expect(confirm).not.toHaveBeenCalled();
+ confirm.mockRestore();
  const preset=within(members).getByRole('checkbox',{name:/Sidumata Nimi.*Ajaja/}) as HTMLInputElement;
  fireEvent.click(preset);
  await waitFor(()=>expect(preset.checked).toBe(true));

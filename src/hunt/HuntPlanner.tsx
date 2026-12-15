@@ -79,7 +79,6 @@ export function HuntPlanner({onExit,clubRole='member',entries=[]}:{onExit:()=>vo
   if(!selected||!canManage||!attendanceReady||working)return;
   const participant=selectedParticipant(choice,people);
   if(active===!!participant)return;
-  if(participant&&!window.confirm('Eemaldada '+participant.display_name+' sellelt jahilt? Tema positsioonid vabastatakse.'))return;
   setWorking(true);setNotice('');
   try{
    if(participant){
