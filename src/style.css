@@ -238,3 +238,7 @@ a.menurow:hover{background:var(--soft)}
 .map-wind-active .gpsstatus{bottom:calc(244px + env(safe-area-inset-bottom))}
 
 .basemap-error{pointer-events:none;right:calc(var(--map-compass-right) + var(--map-compass-size) + 10px)}
+
+.guest-share-gps{position:absolute;z-index:16;top:calc(var(--map-compass-top) + 6px);left:50%;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:3px;max-width:calc(100% - 130px);background:#f9faf3;box-shadow:0 3px 13px #14271f46;border-radius:12px;padding:4px;text-align:center}
+.guest-share-gps button{min-height:44px;background:transparent;padding:4px 8px;color:#234735;font-size:13px;font-weight:720}
+.guest-share-gps small{font-size:11px;padding:3px 5px 0}
