@@ -1,3 +1,4 @@
+import type {HuntPersonCategory,HuntPersonCategoryTarget} from './personCategory';
 import {db} from '../api';
 import {cleanLiveFixes} from '../guest/session';
 import type {HuntType} from './types';
@@ -24,7 +25,7 @@ export async function listHunts(){
  return data||[];
 }
 
-export type ClubChoice={user_id:string;display_name:string};
+export type ClubChoice={hunt_category?:HuntPersonCategory|null;user_id:string;display_name:string};
 export type HuntDriveRow={id:string;hunt_id?:string;sequence:number;title:string;status:string;area_geojson?:{type:'Polygon';coordinates:[number,number][][]}|null;started_at?:string|null;finished_at?:string|null;updated_at?:string};
 export type HuntRow={id:string;title:string;type:string;status:string;leader_id:string;allow_self_selection:boolean;starts_at?:string|null;updated_at?:string;hunt_drives:HuntDriveRow[]};
 export type HuntPersonRow={id:string;hunt_id:string;user_id:string|null;display_name:string;role:string;status:string;roster_id:string|null};
@@ -32,6 +33,9 @@ export type HuntPositionRow={id:string;drive_id:string;number:number;location:{t
 export type HuntLocationRow={guest_name?:string;participant_id:string;hunt_id:string;user_id:string;location:{type:'Point';coordinates:[number,number]};accuracy_m:number;heading_deg:number|null;recorded_at:string;received_at:string};
 export async function huntChoices():Promise<ClubChoice[]>{
  if(!db)throw new Error('Andmebaasi ühendus puudub.');
+ const next=await db.rpc('hunt_member_choices_with_category');
+ if(!next.error)return next.data||[];
+ if(next.error.code!=='PGRST202')throw next.error;
  const {data,error}=await db.rpc('hunt_member_choices');if(error)throw error;return data||[];
 }
 export async function huntPeople(huntId:string):Promise<HuntPersonRow[]>{
@@ -78,11 +82,21 @@ export async function removeHuntPosition(positionId:string){
  if(error)throw error;
 }
 
-export type RosterPerson={id:string;user_id:string|null;display_name:string;default_role:'hunter'|'driver'|'dog_driver'};
+export type RosterPerson={hunt_category?:HuntPersonCategory|null;id:string;user_id:string|null;display_name:string;default_role:'hunter'|'driver'|'dog_driver'};
 export async function listRoster():Promise<RosterPerson[]>{
  if(!db)throw new Error('Andmebaasi ühendus puudub.');
- const {data,error}=await db.from('hunt_roster').select('id,user_id,display_name,default_role').order('display_name');
+ const {data,error}=await db.from('hunt_roster').select('*').order('display_name');
  if(error)throw error;return data||[];
+}
+export async function saveHuntPersonCategory(target:HuntPersonCategoryTarget,category:HuntPersonCategory){
+ if(!db)throw new Error('Andmebaasi ühendus puudub.');
+ const {error}=await db.rpc('set_hunt_person_category',{
+  target_roster_id:'rosterId' in target?target.rosterId:null,
+  target_email:'email' in target?target.email:null,
+  expected_user_id:'userId' in target?target.userId:null,
+  new_category:category,
+ });
+ if(error)throw error;
 }
 /** Omanik seob püsiva nimekirja inimese seltsi kasutajakontoga. */
 export async function linkRosterAccount(rosterId:string,userId:string|null){

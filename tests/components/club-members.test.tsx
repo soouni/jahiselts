@@ -62,3 +62,19 @@ it('does not use the add form to overwrite an existing account', () => {
   expect(screen.getByRole('alert').textContent).toContain('juba nimekirjas');
   expect(onUpdate).not.toHaveBeenCalled();
 });
+
+it('includes persistent roster names without granting accounts and keeps classification separate from access', () => {
+  const onUpdate = vi.fn(async () => true), onSaveCategory = vi.fn(async () => true);
+  render(<ClubMembers actor={owner} uid={owner.user_id!} members={[owner,member]} busy={false}
+    roster={[{id:'p',display_name:'Kontota Näidis',user_id:null,default_role:'hunter',hunt_category:'guest'},
+     {id:'m',display_name:'Karl seotud',user_id:member.user_id,default_role:'hunter',hunt_category:null}]}
+    onSaveCategory={onSaveCategory} onUpdate={onUpdate} onSaveDetails={vi.fn()} onBack={vi.fn()}/>);
+  const guests=screen.getByRole('region',{name:'Külalisjahimehed'});
+  expect(screen.queryByText('Karl seotud')).toBeNull();
+  fireEvent.click(within(guests).getByRole('button',{name:/Kontota Näidis/}));
+  expect(screen.queryByText(/Sisselogimise e-post/)).toBeNull();
+  fireEvent.change(screen.getByLabelText('Seltsiliige või külalisjahimees'),{target:{value:'member'}});
+  fireEvent.click(screen.getByRole('button',{name:'Salvesta kuuluvus'}));
+  expect(onSaveCategory).toHaveBeenCalledWith({rosterId:'p'},'member');
+  expect(onUpdate).not.toHaveBeenCalled();
+});
