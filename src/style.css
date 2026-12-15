@@ -236,3 +236,5 @@ a.menurow:hover{background:var(--soft)}
 .map-wind-slider small{color:var(--muted)}
 .map-wind-slider a{color:var(--muted);font-size:11px}
 .map-wind-active .gpsstatus{bottom:calc(244px + env(safe-area-inset-bottom))}
+
+.basemap-error{pointer-events:none;right:calc(var(--map-compass-right) + var(--map-compass-size) + 10px)}
