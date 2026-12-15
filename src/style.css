@@ -242,3 +242,19 @@ a.menurow:hover{background:var(--soft)}
 .guest-share-gps{position:absolute;z-index:16;top:calc(var(--map-compass-top) + 6px);left:50%;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:3px;max-width:calc(100% - 130px);background:#f9faf3;box-shadow:0 3px 13px #14271f46;border-radius:12px;padding:4px;text-align:center}
 .guest-share-gps button{min-height:44px;background:transparent;padding:4px 8px;color:#234735;font-size:13px;font-weight:720}
 .guest-share-gps small{font-size:11px;padding:3px 5px 0}
+
+
+/* The phone starts with a slim measurement strip rather than the full options. */
+@media(max-width:760px){
+ .measure-panel:not(.is-collapsed){overflow:auto;overscroll-behavior:contain}
+ .measure-panel.is-collapsed{padding:4px 10px 6px;max-height:none;gap:0 6px}
+ .measure-panel.is-collapsed .measure-value{margin:0;min-width:0}
+ .measure-panel.is-collapsed .measure-value :is(.measure-length-details,.measure-circle-area,small){display:none}
+ .measure-panel.is-collapsed .measure-actions{gap:4px;margin:0}
+ .measure-panel.is-collapsed .measure-actions button{min-height:44px}
+ .measure-panel.is-collapsed .measure-undo{width:44px;padding:0}
+ .hunt-active .measure-panel.is-collapsed{top:auto;left:12px;right:12px;bottom:calc(118px + env(safe-area-inset-bottom))}
+}
+@media(min-width:761px){
+ .measure-panel.is-collapsed .measure-undo{display:none}
+}
