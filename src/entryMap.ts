@@ -9,7 +9,7 @@ import {label} from './types.ts';
 const pointIcons=Object.fromEntries(placeTypes.map(t=>[t,new Icon({src:symbolUrl(t),declutterMode:isWaterSymbol(t)?'obstacle':undefined,width:placeSymbolSize(t),height:placeSymbolSize(t)})]));
 const selectedPointIcons=Object.fromEntries(placeTypes.map(t=>[t,new Icon({src:symbolUrl(t,true),declutterMode:isWaterSymbol(t)?'obstacle':undefined,width:placeSymbolSize(t,true),height:placeSymbolSize(t,true)})]));
 
-export function entryMapStyle(f:FeatureLike,res:number,selectedEntryId?:string){
+export function entryMapStyle(f:FeatureLike,res:number,selectedEntryId?:string,photo=false){
  const kind=f.get('kind') as Kind,color=mapColor(kind,f.get('color')),named=kind==='area'||kind==='line';
  const width=mapWidth(kind,f.get('stroke_width')),house=kind==='place';
  const selected=selectedEntryId!==undefined&&f.get('entryId')===selectedEntryId,type=symbolType(f.get('objectType'));
@@ -20,9 +20,9 @@ export function entryMapStyle(f:FeatureLike,res:number,selectedEntryId?:string){
   offsetY:house?-(placeSymbolSize(type,selected)/2+8):line?(selected?-12:-9):-18,
   font:selected?'600 14px system-ui':line?'500 13px system-ui':'500 14px system-ui',
   fill:new Fill({color:'#162f28'}),
-  stroke:selected?undefined:new Stroke({color:'rgba(255,255,255,.94)',width:2.4}),
-  backgroundFill:selected?new Fill({color:'#fff'}):undefined,
-  padding:selected?[3,6,3,6]:undefined,
+  stroke:selected||photo?undefined:new Stroke({color:'rgba(255,255,255,.94)',width:2.4}),
+  backgroundFill:selected||photo?new Fill({color:selected?'#fff':'rgba(249,250,242,.94)'}):undefined,
+  padding:selected?[3,6,3,6]:photo?[2,4,2,4]:undefined,
  }):undefined;
  const mainStyle=new Style({
   zIndex,text,

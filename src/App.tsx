@@ -79,8 +79,13 @@ import {
   Navigation,
   Wind,
   CloudSun,
+  CalendarDays,
+  SlidersHorizontal,
+  Plus,
 } from 'lucide-react';
 import { HuntActionDock, MapActionDock } from './ui/ActionDocks';
+import {useMapFollow} from './ui/useMapFollow';
+import './ui/phoneMap.css';
 import {
   readLastOfflinePosition,
   readOfflinePosition,
@@ -290,12 +295,57 @@ export function App({ startLogin = false, onCodeEntry }: { startLogin?: boolean;
   }, [uid, isOnline, offlineField]);
   const fieldUserId = offlineField ? offlinePosition?.userId || uid : uid;
   const [gpsNow, setGpsNow] = useState(Date.now());
+  const [huntFollow, setHuntFollow] = useState(false);
+  const localFollow = useMapFollow((fix,first) => {
+    map.current?.showGps(fix.coords,fix.accuracy);
+    map.current?.recenter(fix.coords,first);
+  }, (message) => { map.current?.clearGps(); show(message); });
+  function stopLocalFollow(){
+    if(!localFollow.active)return;
+    localFollow.stop();
+    if(!huntGpsActive)map.current?.clearGps();
+  }
+  function stopFollowing(){stopLocalFollow();setHuntFollow(false);}
+  function toggleLocalFollow(){
+    if(localFollow.active){stopLocalFollow();return;}
+    setOfficialSelection(null);
+    setOverviewOpen(false);
+    setSelected(null);
+    setPanel('');
+    setGps(null);
+    localFollow.toggle();
+  }
+  useEffect(() => {
+    if(huntMode||drawing||measuring||selected||officialSelection||overviewOpen)stopLocalFollow();
+  }, [huntMode,drawing,measuring,selected,officialSelection,overviewOpen]);
+  useEffect(() => {
+    if(!localFollow.active)return;
+    const update=()=>setGpsNow(Date.now());
+    update(); const timer=window.setInterval(update,1000);
+    const hide=()=>{if(document.hidden)stopLocalFollow();};
+    document.addEventListener('visibilitychange',hide);
+    return ()=>{clearInterval(timer);document.removeEventListener('visibilitychange',hide);};
+  }, [localFollow.active]);
+  const localFixFresh=gpsUsable(localFollow.fix,localFollow.active,gpsNow);
+  useEffect(()=>{
+    if(localFollow.active&&localFollow.fix&&!localFixFresh)map.current?.clearGps();
+  },[localFollow.active,localFollow.fix,localFixFresh]);
   useEffect(() => {
     if (!huntMode) return;
     const t = window.setInterval(() => setGpsNow(Date.now()), 1000);
     return () => clearInterval(t);
   }, [huntMode]);
   const freshGps = gpsUsable(huntGpsFix, huntGpsActive, gpsNow);
+  useEffect(()=>{
+    if(huntFollow&&freshGps&&huntGpsFix)map.current?.recenter(huntGpsFix.coords);
+  },[huntFollow,freshGps,huntGpsFix]);
+  useEffect(()=>{if(!huntMode||!huntGpsActive||measuring)setHuntFollow(false);},[huntMode,huntGpsActive,measuring]);
+  function toggleHuntFollow(){
+    if(huntFollow){setHuntFollow(false);return;}
+    if(huntGpsWatch.current===null)toggleHuntGps();
+    setHuntFollow(true);
+    setHuntSurface(null);
+  }
   const confirmGps = canConfirmGps(huntGpsFix, huntGpsActive, gpsNow);
   const myHuntPosition = useMemo(() => {
     const mine = huntPeopleList.find((p) => p.user_id === fieldUserId);
@@ -461,10 +511,19 @@ export function App({ startLogin = false, onCodeEntry }: { startLogin?: boolean;
     if (!huntMode || (!uid && !offlineField)) stopHuntGps();
   }, [huntMode, uid, offlineField]);
   const lastSharedAt = useRef(0);
+  const inFlightShare = useRef<Promise<unknown>|null>(null);
+  const [shareWithGuests,setShareWithGuests]=useState(false);
+  useEffect(()=>{setShareWithGuests(false);},[huntId]);
+  async function stopHuntSharingOnServer(currentHuntId:string){
+    const pending=inFlightShare.current;
+    const stop=(pending||Promise.resolve()).catch(()=>{}).then(()=>stopMyHuntLocation(currentHuntId));
+    inFlightShare.current=stop;
+    try{await stop;}finally{if(inFlightShare.current===stop)inFlightShare.current=null;}
+  }
   useEffect(() => {
     if (huntSharing && !huntGpsActive) {
       setHuntSharing(false);
-      if (huntId) void stopMyHuntLocation(huntId).catch(() => {});
+      if (huntId) void stopHuntSharingOnServer(huntId).catch(() => {});
     }
   }, [huntGpsActive, huntSharing, huntId]);
   useEffect(() => {
@@ -495,23 +554,28 @@ export function App({ startLogin = false, onCodeEntry }: { startLogin?: boolean;
       !huntGpsFix ||
       !huntId ||
       !isOnline ||
+      activeHunt?.status!=='active' ||
+      inFlightShare.current!==null ||
       Date.now() - lastSharedAt.current < 10000
     )
       return;
     lastSharedAt.current = Date.now();
-    shareMyHuntLocation(
+    const upload=shareMyHuntLocation(
       huntId,
       huntGpsFix.coords,
       huntGpsFix.accuracy,
       deviceHeading,
       new Date(huntGpsFix.at).toISOString(),
-    ).catch(() => {});
-  }, [huntSharing, huntGpsFix, huntId, isOnline, deviceHeading, freshGps, offlineField]);
+      shareWithGuests,
+    ).catch(()=>{if(shareWithGuests)show('Asukohta ei saanud külalistele jagada.');});
+    inFlightShare.current=upload;
+    void upload.finally(()=>{if(inFlightShare.current===upload)inFlightShare.current=null;});
+  }, [huntSharing,huntGpsFix,huntId,isOnline,deviceHeading,freshGps,offlineField,activeHunt?.status,shareWithGuests]);
   async function toggleLocationSharing() {
     if (huntSharing) {
       setHuntSharing(false);
       try {
-        await stopMyHuntLocation(huntId);
+        await stopHuntSharingOnServer(huntId);
         await reloadHuntState();
       } catch (e) {
         show(errorMessage(e));
@@ -519,6 +583,7 @@ export function App({ startLogin = false, onCodeEntry }: { startLogin?: boolean;
       return;
     }
     if (!huntGpsActive) toggleHuntGps();
+    lastSharedAt.current=0;
     setHuntSharing(true);
   }
   async function confirmMyPosition() {
@@ -737,7 +802,7 @@ export function App({ startLogin = false, onCodeEntry }: { startLogin?: boolean;
       huntSession.current++;
       if (huntSharing)
         try {
-          await stopMyHuntLocation(huntId);
+          await stopHuntSharingOnServer(huntId);
         } catch {}
       stopHuntGps();
       setHuntSharing(false);
@@ -1433,7 +1498,9 @@ export function App({ startLogin = false, onCodeEntry }: { startLogin?: boolean;
       <main
         className={
           [
+            'phone-map-app',
             measuring ? 'is-measuring' : '',
+            drawing ? 'is-drawing' : '',
             overviewOpen ? 'overview-is-open' : '',
             huntMode ? 'hunt-active' : '',
             !huntMode && mapWindEnabled && !drawing && !measuring ? 'map-wind-active' : '',
@@ -1445,6 +1512,8 @@ export function App({ startLogin = false, onCodeEntry }: { startLogin?: boolean;
         <MapCanvas
           ref={map}
           selectedEntryId={selected?.id}
+          onManualPan={stopFollowing}
+          phoneChrome
           wind={
             huntMode && windEnabled
               ? {
@@ -1511,7 +1580,7 @@ export function App({ startLogin = false, onCodeEntry }: { startLogin?: boolean;
             <img className="brand-logo" src={clubLogo} width={42} height={46} alt="" />
             <div>
               <strong>Pärnjõe</strong>
-              <span>JAHISELTSI KAART</span>
+              <span>Jahikaart</span>
             </div>
           </button>
           <div className="topactions">
@@ -1624,6 +1693,25 @@ export function App({ startLogin = false, onCodeEntry }: { startLogin?: boolean;
             </span>
           </button>
         </div>
+        {!drawing && !measuring && !huntMode && (
+          <>
+            <div className="phone-map-rail" role="group" aria-label="Kaardi nupud">
+              <button type="button" onClick={()=>setPanel('layers')} aria-label="Kaardi sisu" title="Kaardi sisu"><Layers size={20}/></button>
+              <button type="button" onClick={toggleLocalFollow} aria-label="Jälgi mind" title="Jälgi mind" aria-pressed={localFollow.active}><LocateFixed size={20}/></button>
+            </div>
+            {localFollow.active&&(
+              <aside className="phone-gps-status" aria-label="Asukoha jälgimise olek">
+                <strong>{localFixFresh?'Jälgin sind':localFollow.fix?'Asukoht aegunud':'Ootan GPS-i'}</strong>
+                <span>{localFixFresh&&localFollow.fix ? 'Täpsus ±'+Math.round(localFollow.fix.accuracy)+' m · ' : ''}Asukohta ei jagata</span>
+              </aside>
+            )}
+            {mapWindEnabled&&<div className="phone-forecast"><MapWindSlider forecast={mapWind} id="phone-wind-slider"/></div>}
+            <nav className="phone-map-dock" aria-label="Kaardi kiirtoimingud">
+              <button type="button" onClick={()=>setPanel('tools')}><SlidersHorizontal size={19}/> Tööriistad</button>
+              {(member||onCodeEntry)&&<button type="button" className="phone-primary" onClick={()=>setPanel('hunt-menu')}><CalendarDays size={19}/> Jaht</button>}
+            </nav>
+          </>
+        )}
         {!huntMode && offlinePosition && (
           <button type="button" className="offline-position-open" onClick={restoreOwnOfflinePosition}>
             Ava minu salvestatud jahikoht · K{offlinePosition.number}
@@ -1737,6 +1825,9 @@ export function App({ startLogin = false, onCodeEntry }: { startLogin?: boolean;
               showOnMap={(coords) => map.current?.showParking(coords)}
             />
             <div className="hunt-sheet-actions">
+              <button type="button" aria-pressed={huntFollow} onClick={toggleHuntFollow}>
+                <LocateFixed size={16}/> {huntFollow?'Peata kaardi jälgimine':'Jälgi mind kaardil'}
+              </button>
               <button type="button" className="primary" onClick={toggleHuntGps}>
                 {huntGpsActive ? 'Peata GPS' : 'Käivita GPS'}
               </button>
@@ -1756,10 +1847,17 @@ export function App({ startLogin = false, onCodeEntry }: { startLogin?: boolean;
               )}
               {freshGps && huntGpsFix && activeHunt?.status === 'active' && (
                 <button type="button" aria-pressed={huntSharing} onClick={() => void toggleLocationSharing()}>
-                  {huntSharing ? 'Lõpeta asukoha jagamine' : 'Jaga asukohta jahiseltsiga'}
+                  {huntSharing ? 'Lõpeta asukoha jagamine' : shareWithGuests ? 'Jaga osalejatele ja külalistele' : 'Jaga asukohta jahiseltsiga'}
                 </button>
               )}
             </div>
+            {activeHunt?.status==='active'&&freshGps&&!huntSharing&&(
+              <label className="checkrow">
+                <input type="checkbox" checked={shareWithGuests} onChange={event=>setShareWithGuests(event.target.checked)}/>
+                <span>Jaga ka selle jahi koodiga külalistele</span>
+              </label>
+            )}
+            {activeHunt?.status==='active'&&huntSharing&&shareWithGuests&&<p className="muted">Asukohta näevad ka selle jahi koodiga külalised.</p>}
             {!huntGpsActive && <p role="status">GPS on peatatud.</p>}
             {huntGpsActive && !freshGps && (
               <p role="status" className="field-error">
@@ -1782,6 +1880,11 @@ export function App({ startLogin = false, onCodeEntry }: { startLogin?: boolean;
           </section>
         )}
 
+        {huntFollow&&huntMode&&(
+          <button type="button" className="hunt-follow-status" onClick={()=>setHuntFollow(false)} aria-label="Peata kaardi jälgimine">
+            {freshGps?'Jälgin sind':huntGpsFix?'Asukoht aegunud':'Ootan GPS-i'}
+          </button>
+        )}
         {huntMode && (
           <div className="hunt-sync-status" role="status">
             {offlineField
@@ -2512,8 +2615,28 @@ export function App({ startLogin = false, onCodeEntry }: { startLogin?: boolean;
             )}
           </Modal>
         )}
+        {panel === 'hunt-menu' && (
+          <Modal title="Jaht" onClose={()=>setPanel('')} className="phone-tool-sheet">
+            {onCodeEntry&&<button type="button" className="menurow" onClick={()=>{stopFollowing();onCodeEntry();}}><Lock/><span>Sisesta jahikood</span><ChevronRight size={17}/></button>}
+            {member&&<button type="button" className="menurow" disabled={huntLoading} onClick={()=>{setPanel('');void activateHunt();}}><CalendarDays/><span>Ava jahivaade</span><ChevronRight size={17}/></button>}
+          </Modal>
+        )}
+        {panel === 'tools' && (
+          <Modal title="Tööriistad" onClose={()=>setPanel('')} className="phone-tool-sheet">
+            <button type="button" className="menurow" onClick={()=>{setQuery('');setSearchMode(member?'club':'official');setPanel('search');}}><Search/><span>Otsi kaardilt</span><ChevronRight size={17}/></button>
+            <button type="button" className="menurow" onClick={()=>{setOverviewOpen(false);setPanel('weather');}}><CloudSun/><span>Ilm</span><ChevronRight size={17}/></button>
+            <button type="button" className="menurow" aria-pressed={mapWindEnabled} onClick={()=>{setMapWindEnabled(v=>!v);setPanel('');}}><Wind/><span>{mapWindEnabled?'Peida tuulesuund':'Tuulesuund'}</span><ChevronRight size={17}/></button>
+            <button type="button" className="menurow" onClick={()=>{setPanel('');setOverviewOpen(false);setOfficialSelection(null);setSelected(null);setMeasuring(true);}}><Ruler/><span>Mõõda</span><ChevronRight size={17}/></button>
+            {member&&member.role!=='viewer'&&<button type="button" className="menurow" onClick={()=>setPanel('add')}><Plus/><span>Lisa kaardile</span><ChevronRight size={17}/></button>}
+          </Modal>
+        )}
         {panel === 'layers' && (
           <Modal title="Kaardi sisu" onClose={() => setPanel('')}>
+            <Field label="Aluskaart">
+              <select value={base} onChange={event=>setBase(event.target.value)}>
+                <option value="hybriid">Hübriid</option><option value="foto">Ortofoto</option><option value="kaart">Kaart</option>
+              </select>
+            </Field>
             <p className="muted">Vali kihid ja täpsusta kaardil näidatavaid vaatlusi.</p>
             <label className="checkrow">
               <MapPinned />

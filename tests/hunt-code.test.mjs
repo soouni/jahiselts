@@ -11,13 +11,16 @@ const source=readFileSync(new URL('../supabase/functions/hunt-code/index.ts',imp
 const code=ts.transpileModule(source,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ESNext}}).outputText;
 const codeId='11111111-2222-4333-8444-555555555555';
 const view={hunt:{title:'Laupäevane jaht',status:'active'},drive:{sequence:1,title:'Aju 1',status:'active',area:null},positions:[{id:'p1',number:1,coordinates:[24.9,58.6],role:'hunter',name:'Mari M.'}],expires_at:new Date(Date.now()+3600e3).toISOString(),generated_at:new Date().toISOString()};
-function setup({status='ok',snapshot=view,expires=view.expires_at}={}){
+function setup({status='ok',snapshot=view,expires=view.expires_at,gps=null}={}){
  let handler;const calls=[];
  const env={SUPABASE_URL:'https://test.supabase.co',SUPABASE_SECRET_KEYS:JSON.stringify({default:'sb_secret_fixture'})};
  runInNewContext(code,{Deno:{env:{get:k=>env[k]},serve:fn=>handler=fn},TextEncoder,Response,AbortSignal,Date,Number,Math,JSON,crypto:webcrypto,fetch:async(url,init)=>{
   calls.push({url,body:JSON.parse(init.body)});
   if(url.endsWith('/rpc/redeem_hunt_access_code'))return Response.json(status==='ok'?{status,code_id:codeId,expires_at:expires}:{status});
   if(url.endsWith('/rpc/hunt_guest_snapshot'))return Response.json(snapshot);
+  if(url.endsWith('/rpc/read_hunt_guest_gps'))return Response.json(gps);
+  if(url.endsWith('/rpc/write_hunt_guest_gps'))return Response.json(true);
+  if(url.endsWith('/rpc/stop_hunt_guest_gps'))return new Response(null,{status:204});
   throw Error('Unexpected endpoint');
  }});
  return {calls,run:(body,origin='https://soouni.github.io',extra={'x-forwarded-for':'203.0.113.7'})=>handler(new Request('https://test.supabase.co/functions/v1/hunt-code',{method:'POST',headers:{origin,'Content-Type':'application/json',...extra},body:JSON.stringify(body)}))};
@@ -74,9 +77,9 @@ test('foreign origin and unknown actions are refused',async()=>{
  assert.equal((await x.run({action:'write'})).status,400);
 });
 test('the map domain jaht.parnjoe.ee is an allowed origin',async()=>{const x=setup();const r=await x.run({action:'write'},'https://jaht.parnjoe.ee');assert.equal(r.status,400);assert.equal(r.headers.get('Access-Control-Allow-Origin'),'https://jaht.parnjoe.ee');});
-test('the endpoint contains no write path and never logs',()=>{
+test('the endpoint only uses the intended RPCs and never logs',()=>{
  assert.doesNotMatch(source,/console\./);
- assert.deepEqual([...source.matchAll(/rpc\('([a-z_]+)'/g)].map(m=>m[1]).sort(),['hunt_guest_snapshot','redeem_hunt_access_code']);
+ assert.deepEqual([...source.matchAll(/rpc\('([a-z_]+)'/g)].map(m=>m[1]).sort(),['hunt_guest_snapshot','read_hunt_guest_gps','redeem_hunt_access_code','stop_hunt_guest_gps','write_hunt_guest_gps']);
  assert.doesNotMatch(source,/\/rest\/v1\/(?!rpc\/)/);
 });
 
@@ -137,4 +140,25 @@ test('database: only hunt managers mint codes; guests get a throttled, name-shor
  assert.equal((await redeem(second.code,ip2)).status,'invalid');
  assert.equal((await db.query('select public.hunt_guest_snapshot($1) as s',[ok.code_id])).rows[0].s,null);
  }finally{await db.close();}
+});
+
+test('GPS opt-in uses a separate device identity for each guest; old clients remain read-only',async()=>{
+ const x=setup({gps:{active:true,live:[]}});
+ const first=await (await x.run({action:'redeem',code:'4827',gps:true})).json();
+ const second=await (await x.run({action:'redeem',code:'4827',gps:true})).json();
+ assert.match(first.token,/^v2\./);assert.notEqual(first.token.split('.')[3],second.token.split('.')[3]);assert.equal(first.snapshot.gps.active,true);
+ const own={lon:24.9,lat:58.6,at:new Date().toISOString()};
+ assert.equal((await x.run({action:'gps_share',token:first.token,...own})).status,200);
+ assert.equal(x.calls.at(-1).body.target_device,first.token.split('.')[3]);
+ assert.equal((await x.run({action:'gps_stop',token:second.token})).status,200);
+ assert.equal(x.calls.at(-1).body.target_device,second.token.split('.')[3]);
+ const prior=await (await x.run({action:'redeem',code:'4827'})).json();
+ assert.equal((await x.run({action:'gps_share',token:prior.token,...own})).status,403);
+ assert.equal((await x.run({action:'gps_share',token:first.token,...own,lon:181})).status,400);
+});
+test('offline snapshot does not retain live locations',()=>{
+ const snapshot=cleanSnapshot({...view,gps:{active:true,live:[{id:'one',name:'Külaline',coordinates:[24.9,58.6],at:new Date().toISOString()}]}});
+ assert.equal(snapshot.gps.live.length,1);
+ const store=storage(); saveGuestSession(store,{token:'test',snapshot,savedAt:Date.now(),myPositionId:null});
+ assert.equal(readGuestSession(store).snapshot.gps,undefined);
 });
