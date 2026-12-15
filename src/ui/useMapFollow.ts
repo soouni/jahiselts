@@ -22,7 +22,7 @@ export function useMapFollow(onFix:(fix:GpsFix,first:boolean)=>void,onError:(mes
    onFix(next,first);first=false;setFix(next);
   },error=>{
    if(token!==generation.current)return;
-   stop();
+   if(error.code===1)stop();else setFix(null);
    onError(error.code===1?'Asukohaluba on keelatud. Luba brauserile asukoha kasutamine.':'GPS-asukohta ei saanud määrata.');
   },{enableHighAccuracy:true,maximumAge:5000,timeout:20000});
  }

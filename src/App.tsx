@@ -1673,7 +1673,7 @@ export function App({ startLogin = false, onCodeEntry }: { startLogin?: boolean;
             {mapWindEnabled&&<div className="phone-forecast"><MapWindSlider forecast={mapWind} id="phone-wind-slider"/></div>}
             <nav className="phone-map-dock" aria-label="Kaardi kiirtoimingud">
               <button type="button" onClick={()=>setPanel('tools')}><SlidersHorizontal size={19}/> Tööriistad</button>
-              {member&&<button type="button" className="phone-primary" aria-label="Ava jaht" disabled={huntLoading} onClick={activateHunt}><CalendarDays size={19}/> Jaht</button>}
+              {(member||onCodeEntry)&&<button type="button" className="phone-primary" onClick={()=>setPanel('hunt-menu')}><CalendarDays size={19}/> Jaht</button>}
             </nav>
           </>
         )}
@@ -2571,6 +2571,12 @@ export function App({ startLogin = false, onCodeEntry }: { startLogin?: boolean;
                 )}
               </>
             )}
+          </Modal>
+        )}
+        {panel === 'hunt-menu' && (
+          <Modal title="Jaht" onClose={()=>setPanel('')} className="phone-tool-sheet">
+            {onCodeEntry&&<button type="button" className="menurow" onClick={()=>{stopFollowing();onCodeEntry();}}><Lock/><span>Sisesta jahikood</span><ChevronRight size={17}/></button>}
+            {member&&<button type="button" className="menurow" disabled={huntLoading} onClick={()=>{setPanel('');void activateHunt();}}><CalendarDays/><span>Ava jahivaade</span><ChevronRight size={17}/></button>}
           </Modal>
         )}
         {panel === 'tools' && (
