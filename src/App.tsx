@@ -507,10 +507,19 @@ export function App({ startLogin = false, onCodeEntry }: { startLogin?: boolean;
     if (!huntMode || (!uid && !offlineField)) stopHuntGps();
   }, [huntMode, uid, offlineField]);
   const lastSharedAt = useRef(0);
+  const inFlightShare = useRef<Promise<unknown>|null>(null);
+  const [shareWithGuests,setShareWithGuests]=useState(false);
+  useEffect(()=>{setShareWithGuests(false);},[huntId]);
+  async function stopHuntSharingOnServer(currentHuntId:string){
+    const pending=inFlightShare.current;
+    const stop=(pending||Promise.resolve()).catch(()=>{}).then(()=>stopMyHuntLocation(currentHuntId));
+    inFlightShare.current=stop;
+    try{await stop;}finally{if(inFlightShare.current===stop)inFlightShare.current=null;}
+  }
   useEffect(() => {
     if (huntSharing && !huntGpsActive) {
       setHuntSharing(false);
-      if (huntId) void stopMyHuntLocation(huntId).catch(() => {});
+      if (huntId) void stopHuntSharingOnServer(huntId).catch(() => {});
     }
   }, [huntGpsActive, huntSharing, huntId]);
   useEffect(() => {
@@ -541,23 +550,28 @@ export function App({ startLogin = false, onCodeEntry }: { startLogin?: boolean;
       !huntGpsFix ||
       !huntId ||
       !isOnline ||
+      activeHunt?.status!=='active' ||
+      inFlightShare.current!==null ||
       Date.now() - lastSharedAt.current < 10000
     )
       return;
     lastSharedAt.current = Date.now();
-    shareMyHuntLocation(
+    const upload=shareMyHuntLocation(
       huntId,
       huntGpsFix.coords,
       huntGpsFix.accuracy,
       deviceHeading,
       new Date(huntGpsFix.at).toISOString(),
-    ).catch(() => {});
-  }, [huntSharing, huntGpsFix, huntId, isOnline, deviceHeading, freshGps, offlineField]);
+      shareWithGuests,
+    ).catch(()=>{if(shareWithGuests)show('Asukohta ei saanud külalistele jagada.');});
+    inFlightShare.current=upload;
+    void upload.finally(()=>{if(inFlightShare.current===upload)inFlightShare.current=null;});
+  }, [huntSharing,huntGpsFix,huntId,isOnline,deviceHeading,freshGps,offlineField,activeHunt?.status,shareWithGuests]);
   async function toggleLocationSharing() {
     if (huntSharing) {
       setHuntSharing(false);
       try {
-        await stopMyHuntLocation(huntId);
+        await stopHuntSharingOnServer(huntId);
         await reloadHuntState();
       } catch (e) {
         show(errorMessage(e));
@@ -565,6 +579,7 @@ export function App({ startLogin = false, onCodeEntry }: { startLogin?: boolean;
       return;
     }
     if (!huntGpsActive) toggleHuntGps();
+    lastSharedAt.current=0;
     setHuntSharing(true);
   }
   async function confirmMyPosition() {
@@ -783,7 +798,7 @@ export function App({ startLogin = false, onCodeEntry }: { startLogin?: boolean;
       huntSession.current++;
       if (huntSharing)
         try {
-          await stopMyHuntLocation(huntId);
+          await stopHuntSharingOnServer(huntId);
         } catch {}
       stopHuntGps();
       setHuntSharing(false);
@@ -1812,10 +1827,17 @@ export function App({ startLogin = false, onCodeEntry }: { startLogin?: boolean;
               )}
               {freshGps && huntGpsFix && activeHunt?.status === 'active' && (
                 <button type="button" aria-pressed={huntSharing} onClick={() => void toggleLocationSharing()}>
-                  {huntSharing ? 'Lõpeta asukoha jagamine' : 'Jaga asukohta jahiseltsiga'}
+                  {huntSharing ? 'Lõpeta asukoha jagamine' : shareWithGuests ? 'Jaga osalejatele ja külalistele' : 'Jaga asukohta jahiseltsiga'}
                 </button>
               )}
             </div>
+            {activeHunt?.status==='active'&&freshGps&&!huntSharing&&(
+              <label className="checkrow">
+                <input type="checkbox" checked={shareWithGuests} onChange={event=>setShareWithGuests(event.target.checked)}/>
+                <span>Jaga ka selle jahi koodiga külalistele</span>
+              </label>
+            )}
+            {activeHunt?.status==='active'&&huntSharing&&shareWithGuests&&<p className="muted">Asukohta näevad ka selle jahi koodiga külalised.</p>}
             {!huntGpsActive && <p role="status">GPS on peatatud.</p>}
             {huntGpsActive && !freshGps && (
               <p role="status" className="field-error">

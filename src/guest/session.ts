@@ -1,7 +1,12 @@
 /** Jahikoodiga külalise seadmesse salvestatud vaade. Sisaldab ainult vaatamiseks mõeldud andmeid. */
 export type GuestPosition={id:string;number:number;coordinates:[number,number];role:string;name:string};
 export type GuestArea={type:'Polygon';coordinates:[number,number][][]};
-export type GuestSnapshot={hunt:{title:string;status:string};drive:{sequence:number;title:string;status:string;area:GuestArea|null}|null;positions:GuestPosition[];expires_at:string;generated_at:string};
+export type LiveFix={id:string;name:string;coordinates:[number,number];at:string};
+export function cleanLiveFixes(raw:unknown):LiveFix[]{
+ return Array.isArray(raw)?raw.filter(p=>p&&typeof p.id==='string'&&typeof p.name==='string'&&validPoint(p.coordinates)&&typeof p.at==='string'&&Number.isFinite(Date.parse(p.at))).slice(0,100).map(p=>({id:p.id,name:p.name.slice(0,80),coordinates:[p.coordinates[0],p.coordinates[1]],at:p.at})):[];
+}
+export const liveFixFresh=(p:LiveFix,now=Date.now())=>now-Date.parse(p.at)>=-5000&&now-Date.parse(p.at)<30000;
+export type GuestSnapshot={hunt:{title:string;status:string};drive:{sequence:number;title:string;status:string;area:GuestArea|null}|null;positions:GuestPosition[];expires_at:string;generated_at:string;gps?:{active:boolean;live:LiveFix[]}};
 export type GuestSession={token:string;snapshot:GuestSnapshot;savedAt:number;myPositionId:string|null};
 type Store=Pick<Storage,'getItem'|'setItem'|'removeItem'>;
 const KEY='parnjoe-jahikood-v2';
@@ -17,7 +22,7 @@ export function cleanSnapshot(value:unknown):GuestSnapshot|null{
  if(!raw||typeof raw!=='object'||typeof raw.hunt?.title!=='string'||!Array.isArray(raw.positions)||!Number.isFinite(Date.parse(raw.expires_at)))return null;
  const positions=raw.positions.filter(p=>p&&typeof p.id==='string'&&Number.isInteger(p.number)&&typeof p.name==='string'&&typeof p.role==='string'&&validPoint(p.coordinates)).map(p=>({id:p.id,number:p.number,coordinates:[p.coordinates[0],p.coordinates[1]] as [number,number],role:p.role,name:p.name.slice(0,80)}));
  const drive=raw.drive&&typeof raw.drive.title==='string'?{sequence:Number(raw.drive.sequence)||1,title:raw.drive.title,status:String(raw.drive.status||''),area:raw.drive.area?.type==='Polygon'&&Array.isArray(raw.drive.area.coordinates)?raw.drive.area:null}:null;
- return {hunt:{title:raw.hunt.title,status:String(raw.hunt.status||'')},drive,positions,expires_at:raw.expires_at,generated_at:typeof raw.generated_at==='string'?raw.generated_at:new Date().toISOString()};
+ return {hunt:{title:raw.hunt.title,status:String(raw.hunt.status||'')},drive,positions,...(typeof raw.gps?.active==='boolean'?{gps:{active:raw.gps.active,live:cleanLiveFixes(raw.gps.live)}}:{}),expires_at:raw.expires_at,generated_at:typeof raw.generated_at==='string'?raw.generated_at:new Date().toISOString()};
 }
 export function readGuestSession(storage:Store,now=Date.now()):GuestSession|null{
  try{

@@ -1,6 +1,9 @@
 import clubLogo from '../assets/parnjoe-jahiselts.webp';
 import {useEffect,useMemo,useRef,useState} from 'react';
 import {CloudSun,Download,Info,LocateFixed,LogOut,Navigation,Ruler,Users,Wind,X} from 'lucide-react';
+import {Modal} from '../ui/Modal';
+import {useGuestSharing} from './useGuestSharing';
+import {liveFixFresh} from './session';
 import {MapCanvas,type HuntMapMarker,type MapHandle} from '../Map';
 import {distanceAndBearing} from '../hunt/navigation';
 import {directionsUrl} from '../hunt/parking';
@@ -10,7 +13,7 @@ import {parnjoeWindUrl,type WindReading} from '../hunt/wind';
 import {compassWord,guestProblem,isDriver,roleLabel,privateGuestSnapshot,saveGuestSession,type GuestSnapshot} from './session';
 import {lineNeighbours,type Neighbour} from './neighbours';
 
-const REFRESH_MS=20000;
+const REFRESH_MS=12000;
 // Kaardi sobitamisel jäetakse ruumi päisele, tööriistadele (vasakul), GPS-nupule (paremal) ja alumisele kastile, et ükski koht ei jääks nende alla.
 const FIT_PADDING:[number,number,number,number]=[250,120,330,100];
 const noop=()=>{};
@@ -26,11 +29,21 @@ export function GuestHunt({token,initial,initialPositionId,initialSavedAt=Date.n
  const [distanceOn,setDistanceOn]=useState(false),[windVisible,setWindVisible]=useState(false);
  const [weather,setWeather]=useState<WeatherForecast|null>(()=>readWeatherCache(localStorage)),[weatherError,setWeatherError]=useState('');
  const [windReading,setWindReading]=useState<WindReading|null>(null),[windError,setWindError]=useState('');
- const [fix,setFix]=useState<{coords:[number,number];accuracy:number}|null>(null),[gpsError,setGpsError]=useState(''),[gpsOn,setGpsOn]=useState(false);
+ const [fix,setFix]=useState<{coords:[number,number];accuracy:number;at:number}|null>(null),[gpsError,setGpsError]=useState(''),[gpsOn,setGpsOn]=useState(false);
  const [offline,setOffline]=useState<OfflineState>(null);
  const expiresAt=Date.parse(fullSnapshot.expires_at);
  const snapshot=useMemo(()=>online&&!stale?fullSnapshot:privateGuestSnapshot(fullSnapshot,myId),[online,stale,fullSnapshot,myId]);
  const watch=useRef<number|null>(null),fitted=useRef(false);
+ const canShare=token.startsWith('v2.')&&snapshot.gps?.active===true;
+ const sharing=useGuestSharing(token,canShare,online,fix);
+ const [asked,setAsked]=useState(false);
+ const askToShare=canShare&&online&&!asked;
+ function consent(){
+  setAsked(true);
+  if(!navigator.geolocation){setGpsError('See brauser ei toeta GPS-asukohta.');return;}
+  sharing.start();
+  if(watch.current===null)toggleGps();
+ }
  useEffect(()=>{saveGuestSession(sessionStorage,{token,snapshot:fullSnapshot,savedAt:syncedAt,myPositionId:myId});},[token,fullSnapshot,syncedAt,myId]);
  useEffect(()=>{
   let alive=true,closed=false,inFlight=false;
@@ -89,20 +102,23 @@ export function GuestHunt({token,initial,initialPositionId,initialSavedAt=Date.n
  useEffect(()=>{if(!mine&&snapshot.positions.length)setSheet(current=>current==='weather'?current:'list');},[mine,snapshot.positions.length]);
  const selected=snapshot.positions.find(p=>p.id===selectedId)||null;
  // Kaardil on kõik paigutatud inimesed: küttide kohad ja ajajate sisenemiskohad (ajajad teise värviga).
- const markers:HuntMapMarker[]=useMemo(()=>snapshot.positions.map(p=>({id:p.id,name:p.name,role:p.role,coordinates:p.coordinates,positionNumber:p.number,isMine:p.id===myId})),[snapshot,myId]);
+ const markers:HuntMapMarker[]=useMemo(()=>[
+  ...snapshot.positions.map(p=>({id:p.id,name:p.name,role:p.role,coordinates:p.coordinates,positionNumber:p.number,isMine:p.id===myId})),
+  ...(snapshot.gps?.active?snapshot.gps.live.filter(p=>liveFixFresh(p,sharing.now)).map(p=>({id:p.id,name:p.name+' · GPS',role:'guest',coordinates:p.coordinates,live:true})):[]),
+ ],[snapshot,myId,sharing.now]);
  useEffect(()=>{if(fitted.current||!markers.length)return;const t=setTimeout(()=>{map.current?.fitHunt(FIT_PADDING);fitted.current=true;},400);return()=>clearTimeout(t);},[markers.length]);
  const toMine=mine&&fix?distanceAndBearing(fix.coords,mine.coordinates):null;
  /** Kütiliini naabrid vasakul ja paremal käel (näoga aju poole). Ajajad liiguvad, seetõttu neid naabriks ei loeta. */
  const line=useMemo(()=>mine?.role==='hunter'?lineNeighbours(snapshot.positions.filter(p=>p.role==='hunter'),mine.id,snapshot.drive?.area):null,[snapshot,mine]);
  function toggleGps(){
-  if(watch.current!==null){navigator.geolocation.clearWatch(watch.current);watch.current=null;setGpsOn(false);setFix(null);map.current?.clearGps();return;}
+  if(watch.current!==null){sharing.stop();navigator.geolocation.clearWatch(watch.current);watch.current=null;setGpsOn(false);setFix(null);map.current?.clearGps();return;}
   if(!navigator.geolocation){setGpsError('See brauser ei toeta GPS-asukohta.');return;}
   setGpsError('');setGpsOn(true);let first=true;
   watch.current=navigator.geolocation.watchPosition(position=>{
    const coords:[number,number]=[position.coords.longitude,position.coords.latitude];
-   setFix({coords,accuracy:position.coords.accuracy});
+   setFix({coords,accuracy:position.coords.accuracy,at:position.timestamp});
    if(first){first=false;map.current?.locate(coords,position.coords.accuracy);}else map.current?.showGps(coords,position.coords.accuracy);
-  },error=>{setGpsError(error.code===1?'Asukohaluba on keelatud. Luba brauserile asukoha kasutamine.':'GPS-asukohta ei saanud määrata.');if(watch.current!==null)navigator.geolocation.clearWatch(watch.current);watch.current=null;setGpsOn(false);setFix(null);},{enableHighAccuracy:true,maximumAge:5000,timeout:20000});
+  },error=>{sharing.stop();setGpsError(error.code===1?'Asukohaluba on keelatud. Luba brauserile asukoha kasutamine.':'GPS-asukohta ei saanud määrata.');if(watch.current!==null)navigator.geolocation.clearWatch(watch.current);watch.current=null;setGpsOn(false);setFix(null);},{enableHighAccuracy:true,maximumAge:5000,timeout:20000});
  }
  /** Salvestab aju ala (või selle puudumisel jahipiirkonna) aluskaardi ja rakenduse failid telefoni. Käivitub ainult nupust, et mobiilset andmemahtu ei kulutataks küsimata. */
  function saveOfflineMap(){
@@ -126,7 +142,7 @@ export function GuestHunt({token,initial,initialPositionId,initialSavedAt=Date.n
  const placeWord=(role:string)=>isDriver(role)?'sisenemiskoht':'koht';
  return <main className="hunt-active guest-hunt">
   <MapCanvas ref={map} huntDriveArea={snapshot.drive?.area||null} huntMarkers={markers} wind={windVisible?{reading:windReading,error:windError,now:Date.now()}:undefined} huntDistanceOn={distanceOn} huntMode huntMoving={false} huntCanDrag={false} onHuntDrag={noop} onHuntSelect={id=>{setSheet(null);setSelectedId(id);}} onHuntPlace={noop} measuring={false} onCloseMeasure={noop} searchResult={null} onClearSearch={noop} entries={[]} base={base} boundaryVisible drawing={null} drawingColor="#173e32" drawingWidth={3} drawType="Point" editGeometry={null} onGeometry={noop} onSelect={noop} onReady={noop} onError={setToast}/>
-  <header className="topbar"><div className="brand guest-brand"><img className="brand-logo" src={clubLogo} width={42} height={46} alt=""/><div><strong>Pärnjõe</strong><span>JAHIVAADE</span></div></div><div className="topactions"><button className="login" onClick={()=>{if(window.confirm('Sulgeda jahivaade? Uuesti avamiseks on vaja jahikoodi.'))onExit();}}><LogOut size={17}/><span>Välju</span></button></div></header>
+  <header className="topbar"><div className="brand guest-brand"><img className="brand-logo" src={clubLogo} width={42} height={46} alt=""/><div><strong>Pärnjõe</strong><span>JAHIVAADE</span></div></div><div className="topactions"><button className="login" onClick={()=>{if(window.confirm('Sulgeda jahivaade? Uuesti avamiseks on vaja jahikoodi.')){sharing.stop();onExit();}}}><LogOut size={17}/><span>Välju</span></button></div></header>
   <div className="hunt-statusbar"><span className={`connection-dot ${online&&!stale?'is-online':'is-offline'}`}/><strong>{title}</strong><span>{online&&!stale?'Ainult vaatamine':'Salvestatud vaade · '+new Date(syncedAt).toLocaleTimeString('et-EE',{hour:'2-digit',minute:'2-digit'})}</span></div>
   <div className="basemap basemap-cycle"><button type="button" className="basemap-cycle-button" aria-label={`Aluskaart: ${baseName}. Vajuta kaardi vahetamiseks.`} title={`Aluskaart: ${baseName}`} onClick={()=>setBase(current=>current==='kaart'?'foto':current==='foto'?'hybriid':'kaart')}><svg className="basemap-layer-svg" viewBox="0 0 48 48" aria-hidden="true" fill="none"><path d="M24 6 42 21 24 35 6 21 24 6Z" fill="currentColor"/><path d="M7 29 24 42 41 29" stroke="currentColor" strokeWidth="5" strokeLinecap="square" strokeLinejoin="miter"/></svg><span className="tool-caption">{baseName}</span></button></div>
   <div className="guest-tools" role="group" aria-label="Kaardi tööriistad">
@@ -168,6 +184,15 @@ export function GuestHunt({token,initial,initialPositionId,initialSavedAt=Date.n
    {line&&<span>{line.sided?'Paremal':'Teisel pool'}: {beside(line.right)}</span>}
    <span className="guest-mine-links">{driving&&<a href={driving} target="_blank" rel="noopener noreferrer">Autoga lähemale ↗</a>}{walking&&<a href={walking} target="_blank" rel="noopener noreferrer">Jalgsi ↗</a>}</span>
   </aside>}
+  {canShare&&asked&&<div className="guest-share-gps">
+   {sharing.active&&<small role="status">{sharing.sending?'Asukoht on jagatud':!online?'Võrguühendus puudub':'Ootan GPS-i või ühendust'}</small>}
+   <button type="button" onClick={()=>sharing.active?sharing.stop():consent()} disabled={!online&&!sharing.active}>{sharing.active?'Peata jagamine':'Jaga asukohta'}</button>
+  </div>}
+  {askToShare&&<Modal title="Kas jagad oma asukohta selle jahi ajal?" onClose={()=>setAsked(true)}>
+   <p>Sinu GPS-asukohta näevad selle jahi osalejad, ka jahikoodiga külalised. Jagamise saad igal ajal peatada.</p>
+   <div className="hunt-sheet-actions"><button type="button" className="primary" onClick={consent}>Jaga asukohta</button>
+    <button type="button" onClick={()=>setAsked(true)}>Mitte praegu</button></div>
+  </Modal>}
   {gpsError&&<div className="guest-gps-error" role="alert">{gpsError}</div>}
   <footer className="attribution"><a href="https://geoportaal.maaruum.ee/avaandmete-litsents" target="_blank" rel="noreferrer">{base==='kaart'?'Aluskaart':'Ortofoto'}: Maa- ja Ruumiamet</a><br/><a href="https://metadata.geoportaal.ee/geonetwork/srv/api/records/608db693-7eb4-40f0-a1c5-c54e3f109790" target="_blank" rel="noreferrer">Piir: EELIS, Keskkonnaagentuur · CC BY 4.0</a><br/><span>Kaart ei asenda jahijuhi ohutusjuhiseid.</span></footer>
   {toast&&<div role="status" className="toast"><Info size={18}/><span>{toast}</span><button onClick={()=>setToast('')} aria-label="Sulge teade"><X size={17}/></button></div>}

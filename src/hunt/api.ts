@@ -1,4 +1,5 @@
 import {db} from '../api';
+import {cleanLiveFixes} from '../guest/session';
 import type {HuntType} from './types';
 export async function canManageHunt(huntId:string){if(!db)return false;const {data,error}=await db.rpc('can_manage_hunt',{target_hunt_id:huntId});if(error)throw error;return Boolean(data);}
 export async function assignHuntLeader(huntId:string,userId:string){if(!db)throw new Error('Andmebaasi ühendus puudub.');const {error}=await db.rpc('assign_hunt_leader',{target_hunt_id:huntId,new_leader_id:userId});if(error)throw error;}
@@ -28,7 +29,7 @@ export type HuntDriveRow={id:string;hunt_id?:string;sequence:number;title:string
 export type HuntRow={id:string;title:string;type:string;status:string;leader_id:string;allow_self_selection:boolean;starts_at?:string|null;updated_at?:string;hunt_drives:HuntDriveRow[]};
 export type HuntPersonRow={id:string;hunt_id:string;user_id:string|null;display_name:string;role:string;status:string;roster_id:string|null};
 export type HuntPositionRow={id:string;drive_id:string;number:number;location:{type:'Point';coordinates:[number,number]};assigned_participant_id:string|null;confirmed_at:string|null;confirmation_accuracy_m?:number|null;confirmation_distance_m?:number|null};
-export type HuntLocationRow={participant_id:string;hunt_id:string;user_id:string;location:{type:'Point';coordinates:[number,number]};accuracy_m:number;heading_deg:number|null;recorded_at:string;received_at:string};
+export type HuntLocationRow={guest_name?:string;participant_id:string;hunt_id:string;user_id:string;location:{type:'Point';coordinates:[number,number]};accuracy_m:number;heading_deg:number|null;recorded_at:string;received_at:string};
 export async function huntChoices():Promise<ClubChoice[]>{
  if(!db)throw new Error('Andmebaasi ühendus puudub.');
  const {data,error}=await db.rpc('hunt_member_choices');if(error)throw error;return data||[];
@@ -159,12 +160,16 @@ export async function confirmMyHuntPosition(positionId:string,coordinates:[numbe
 }
 export async function huntLocations(huntId:string):Promise<HuntLocationRow[]>{
  if(!db)throw new Error('Andmebaasi ühendus puudub.');
- const {data,error}=await db.from('hunt_locations').select('*').eq('hunt_id',huntId);
- if(error)throw error;return data||[];
+ const [member,guest]=await Promise.all([db.from('hunt_locations').select('*').eq('hunt_id',huntId),db.rpc('list_hunt_guest_positions',{target_hunt:huntId})]);
+ if(member.error)throw member.error;
+ return [...(member.data||[]),...cleanLiveFixes(guest.data).map((fix):HuntLocationRow=>({
+  guest_name:fix.name,participant_id:fix.id,hunt_id:huntId,user_id:'',location:{type:'Point',coordinates:fix.coordinates},
+  accuracy_m:0,heading_deg:null,recorded_at:fix.at,received_at:fix.at,
+ }))];
 }
-export async function shareMyHuntLocation(huntId:string,coordinates:[number,number],accuracy:number,heading:number|null,recordedAt:string){
+export async function shareMyHuntLocation(huntId:string,coordinates:[number,number],accuracy:number,heading:number|null,recordedAt:string,withGuests=false){
  if(!db)throw new Error('Andmebaasi ühendus puudub.');
- const {data,error}=await db.rpc('share_my_hunt_location',{target_hunt_id:huntId,current_location:{type:'Point',coordinates},current_accuracy_m:accuracy,current_heading_deg:heading,measured_at:recordedAt});
+ const {data,error}=await db.rpc(withGuests?'share_my_hunt_location_with_guests':'share_my_hunt_location',{target_hunt_id:huntId,current_location:{type:'Point',coordinates},current_accuracy_m:accuracy,current_heading_deg:heading,measured_at:recordedAt});
  if(error)throw error;return data as HuntLocationRow;
 }
 export async function stopMyHuntLocation(huntId:string){
