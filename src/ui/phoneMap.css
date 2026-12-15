@@ -1,3 +1,4 @@
+.map-compass > .map-compass-compact{display:none}
 .phone-map-rail,.phone-map-dock,.phone-gps-status,.phone-forecast,.pj-scale{display:none}
 .hunt-follow-status{position:absolute;z-index:18;left:50%;bottom:calc(120px + env(safe-area-inset-bottom));transform:translateX(-50%);min-height:44px;padding:0 12px;border:1px solid #c5dbef;border-radius:12px;background:#ecf5ff;color:#174e7f;font-size:13px;font-weight:720}
 @media (max-width:760px) and (min-height:481px){
@@ -9,12 +10,12 @@
 .phone-map-app .brand span{font-size:11px;letter-spacing:0;text-transform:none;color:#405f51}
 .phone-map-app .topactions :is(.account,.login){min-height:44px;padding:0 12px;border-radius:12px;background:var(--phone-surface);color:#1f4333;box-shadow:var(--phone-shadow)}
 .phone-map-app:not(.hunt-active) :is(.basemap.basemap-cycle,.hunt-mode-switch,.bottomnav){display:none}
-.phone-map-app:not(.hunt-active) .map-compass{top:calc(66px + env(safe-area-inset-top));right:16px;width:34px;height:34px;background:var(--phone-surface);box-shadow:var(--phone-shadow)}
-.phone-map-app:not(.hunt-active) .map-compass svg{width:34px;height:34px}
-.phone-map-app:not(.hunt-active) .map-compass svg text:not(:first-of-type){display:none}
-.phone-map-app:not(.hunt-active) .map-compass svg text:first-of-type{font-size:18px}
-.phone-map-app .phone-map-rail{display:grid;position:absolute;right:11px;top:calc(109px + env(safe-area-inset-top));z-index:7;gap:8px}
+.phone-map-app:not(.hunt-active) .map-compass{top:calc(65px + env(safe-area-inset-top));right:11px;width:44px;height:44px;min-width:44px;min-height:44px;max-width:44px;max-height:44px;box-sizing:border-box;border-radius:50%;aspect-ratio:1;appearance:none;-webkit-appearance:none;padding:0;display:grid;place-items:center;background:var(--phone-surface);box-shadow:var(--phone-shadow)}
+.phone-map-app:not(.hunt-active) .map-compass > .map-compass-full{display:none}
+.phone-map-app:not(.hunt-active) .map-compass > .map-compass-compact{display:block;width:29px;height:29px}
+.phone-map-app .phone-map-rail{display:grid;position:absolute;right:11px;top:calc(117px + env(safe-area-inset-top));z-index:7;gap:8px}
 .phone-map-app .phone-map-rail button,.phone-map-app .phone-map-dock button{min-width:44px;min-height:44px;border:0;border-radius:12px;background:var(--phone-surface);color:#234735;box-shadow:var(--phone-shadow);display:flex;align-items:center;justify-content:center;gap:8px;font-size:14px;font-weight:730}
+.phone-map-app .phone-map-rail button{width:44px;height:44px;padding:0;box-sizing:border-box}
 .phone-map-app .phone-map-rail button[aria-pressed=true]{background:#e5f1ff;color:#185282}
 .phone-map-app .phone-map-dock{position:absolute;z-index:8;display:flex;justify-content:space-between;left:12px;right:12px;bottom:calc(42px + env(safe-area-inset-bottom));pointer-events:none}
 .phone-map-app .phone-map-dock button{padding:0 12px;pointer-events:auto}
