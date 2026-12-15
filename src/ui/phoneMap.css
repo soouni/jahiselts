@@ -29,3 +29,6 @@
 .phone-map-app dialog.phone-tool-sheet{position:fixed;inset:auto 0 0;width:100%;max-width:100%;margin:0;border-radius:23px 23px 0 0;max-height:min(65dvh,520px);padding-bottom:env(safe-area-inset-bottom)}
 .phone-map-app .phone-tool-sheet::backdrop{background:#10241b45}
 }
+@media (max-width:760px) and (min-height:481px){
+.phone-map-app:not(.hunt-active) .basemap-error{top:calc(110px + env(safe-area-inset-top));left:12px;right:68px;max-width:315px;padding:8px 10px;font-size:12px;pointer-events:none}
+}
