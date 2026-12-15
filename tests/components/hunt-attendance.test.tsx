@@ -14,6 +14,11 @@ const mock=vi.hoisted(()=>{
   addHuntPerson:vi.fn(async(hunt_id:string,p:{user_id:string|null;display_name:string},role:string)=>{
    people.push({id:p.display_name,hunt_id,...p,role,status:'active',roster_id:null});
   }),
+  addRosterParticipant:vi.fn(async(hunt_id:string,p:{id:string;user_id:string|null;display_name:string;default_role:'driver'})=>{
+   const row={id:p.display_name,hunt_id,user_id:p.user_id,display_name:p.display_name,role:p.default_role,status:'active',roster_id:p.id};
+   people.push(row);
+   return row;
+  }),
   removeHuntPerson:vi.fn(async(id:string)=>{people.splice(people.findIndex(p=>p.id===id),1);}),
  };
 });
@@ -57,6 +62,10 @@ it('opens the two lists independently and toggles only the selected hunt’s mem
  await waitFor(()=>expect(guest.checked).toBe(false));
  expect(mock.removeHuntPerson).toHaveBeenCalledWith('Näidis Külaline');
  expect(member.checked).toBe(true);
+ const preset=within(members).getByRole('checkbox',{name:/Sidumata Nimi.*Ajaja/}) as HTMLInputElement;
+ fireEvent.click(preset);
+ await waitFor(()=>expect(preset.checked).toBe(true));
+ expect(mock.addRosterParticipant).toHaveBeenLastCalledWith('hunt',expect.objectContaining({id:'legacy',default_role:'driver'}));
 });
 
 it('uses the saved category when grouping named guests and members',async()=>{
@@ -84,5 +93,7 @@ it('adds an account classified as a guest with the role chosen in the guest list
  const guest=within(guests).getByRole('checkbox',{name:'Näidis Konto'});
  fireEvent.click(guest);
  await waitFor(()=>expect(mock.addHuntPerson).toHaveBeenLastCalledWith('hunt',expect.objectContaining({user_id:'example-guest'}),'driver'));
- await within(guests).findByRole('checkbox',{name:/Näidis Konto Ajaja/});
+ await within(guests).findByText('Külalised (1 valitud)');
+ const selected=within(guests).getByRole('checkbox',{name:/Näidis Konto.*Ajaja/}) as HTMLInputElement;
+ expect(selected.checked).toBe(true);
 });
