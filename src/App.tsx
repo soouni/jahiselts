@@ -1613,8 +1613,8 @@ export function App({ startLogin = false, onCodeEntry }: { startLogin?: boolean;
           </button>
           <div className="topactions">
             {member ? (
-              <button className="account club-menu-trigger" type="button" onClick={() => setPanel('menu')}>
-                <Menu size={17} /> <span>Menüü</span>
+              <button className="account club-menu-trigger" type="button" aria-label="Menüü" onClick={() => setPanel('menu')}>
+                <Menu size={22} aria-hidden="true" />
               </button>
             ) : (
               <button className="login" onClick={() => setPanel('login')}>
