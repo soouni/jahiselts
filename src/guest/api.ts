@@ -1,3 +1,5 @@
+import {CapacitorHttp} from '@capacitor/core';
+import {isNativeGpsApp} from './nativeGps';
 import backend from '../backend-config.json';
 import {cleanSnapshot,type GuestSnapshot} from './session';
 
@@ -7,6 +9,19 @@ export const guestAvailable=Boolean(url&&key);
 export class GuestError extends Error{code:string;constructor(code:string){super(code);this.code=code;}}
 async function call(body:Record<string,unknown>){
  if(!guestAvailable)throw new GuestError('unavailable');
+ if(isNativeGpsApp){
+  let reply;
+  try{
+   // In the installed app, call just this one fixed endpoint through the native network stack.
+   // Do not patch browser fetch globally or loosen the Edge Function's web-origin check.
+   reply=await CapacitorHttp.post({url:backend.url+'/functions/v1/hunt-code',
+    headers:{'Content-Type':'application/json',apikey:backend.publishableKey},
+    data:body,connectTimeout:10000,readTimeout:10000,disableRedirects:true,responseType:'json'});
+  }catch{throw new GuestError('network');}
+  const data=typeof reply.data==='object'&&reply.data!==null?reply.data:{};
+  if(reply.status<200||reply.status>=300)throw new GuestError(data.code||'unavailable');
+  return data as {code?:string;token?:string;snapshot?:unknown};
+ }
  let response:Response;
  try{response=await fetch(url+'/functions/v1/hunt-code',{method:'POST',headers:{'Content-Type':'application/json',apikey:key},body:JSON.stringify(body),signal:AbortSignal.timeout(20000)});}
  catch{throw new GuestError('network');}
