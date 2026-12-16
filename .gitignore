@@ -7,3 +7,7 @@ tests/integration/.test-users.env
 *.tsbuildinfo
 supabase/migrations/*_temporary_rls_test_users.sql
 supabase/.temp/
+
+# Generated locally by native/prepare.sh
+/android/
+/ios/

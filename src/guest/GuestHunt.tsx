@@ -1,3 +1,4 @@
+import {isNativeGpsApp} from './nativeGps';
 import clubLogo from '../assets/parnjoe-jahiselts.webp';
 import {useEffect,useMemo,useRef,useState} from 'react';
 import {CloudSun,Download,Info,LocateFixed,LogOut,Navigation,Ruler,Users,Wind,X} from 'lucide-react';
@@ -34,12 +35,13 @@ export function GuestHunt({token,initial,initialPositionId,initialSavedAt=Date.n
  const expiresAt=Date.parse(fullSnapshot.expires_at);
  const snapshot=useMemo(()=>online&&!stale?fullSnapshot:privateGuestSnapshot(fullSnapshot,myId),[online,stale,fullSnapshot,myId]);
  const watch=useRef<number|null>(null),fitted=useRef(false);
- const canShare=token.startsWith('v2.')&&snapshot.gps?.active===true;
- const sharing=useGuestSharing(token,canShare,online,fix);
+ const canShare=token.startsWith('v2.')&&(isNativeGpsApp?fullSnapshot:snapshot).gps?.active===true;
+ const sharing=useGuestSharing(token,canShare,online,fix,expiresAt);
  const [asked,setAsked]=useState(false);
  const askToShare=canShare&&online&&!asked;
  function consent(){
   setAsked(true);
+  if(isNativeGpsApp){sharing.start();return;}
   if(!navigator.geolocation){setGpsError('See brauser ei toeta GPS-asukohta.');return;}
   sharing.start();
   if(watch.current===null)toggleGps();
@@ -185,11 +187,12 @@ export function GuestHunt({token,initial,initialPositionId,initialSavedAt=Date.n
    <span className="guest-mine-links">{driving&&<a href={driving} target="_blank" rel="noopener noreferrer">Autoga lähemale ↗</a>}{walking&&<a href={walking} target="_blank" rel="noopener noreferrer">Jalgsi ↗</a>}</span>
   </aside>}
   {canShare&&asked&&<div className="guest-share-gps">
+   {sharing.error&&<small role="alert">{sharing.error}</small>}
    {sharing.active&&<small role="status">{sharing.sending?'Asukoht on jagatud':!online?'Võrguühendus puudub':'Ootan GPS-i või ühendust'}</small>}
-   <button type="button" onClick={()=>sharing.active?sharing.stop():consent()} disabled={!online&&!sharing.active}>{sharing.active?'Peata jagamine':'Jaga asukohta'}</button>
+   <button type="button" onClick={()=>sharing.active?sharing.stop():consent()} disabled={(!online&&!sharing.active)||sharing.starting}>{sharing.active?'Peata jagamine':sharing.starting?'Käivitan GPS-i…':'Jaga asukohta'}</button>
   </div>}
   {askToShare&&<Modal title="Kas jagad oma asukohta selle jahi ajal?" onClose={()=>setAsked(true)}>
-   <p>Sinu GPS-asukohta näevad selle jahi osalejad, ka jahikoodiga külalised. Jagamise saad igal ajal peatada.</p>
+   <p>Sinu GPS-asukohta näevad selle jahi osalejad, ka jahikoodiga külalised. {isNativeGpsApp?'Jagamine jätkub ka lukustatud ekraaniga. ':''}Jagamise saad igal ajal peatada.</p>
    <div className="hunt-sheet-actions"><button type="button" className="primary" onClick={consent}>Jaga asukohta</button>
     <button type="button" onClick={()=>setAsked(true)}>Mitte praegu</button></div>
   </Modal>}

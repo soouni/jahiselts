@@ -12,6 +12,7 @@
     "test:components": "vitest run"
   },
   "dependencies": {
+    "@capacitor/core": "7.6.11",
     "@supabase/supabase-js": "^2.57.0",
     "lucide-react": "^0.468.0",
     "ol": "^10.6.0",
@@ -21,6 +22,9 @@
     "suncalc": "^1.9.0"
   },
   "devDependencies": {
+    "@capacitor/android": "7.6.11",
+    "@capacitor/cli": "7.6.11",
+    "@capacitor/ios": "7.6.11",
     "@electric-sql/pglite": "0.5.10",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/react": "^16.3.3",
