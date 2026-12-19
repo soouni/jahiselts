@@ -6,7 +6,7 @@ import PinchZoom from 'ol/interaction/PinchZoom.js';
 import KeyboardPan from 'ol/interaction/KeyboardPan.js';
 import KeyboardZoom from 'ol/interaction/KeyboardZoom.js';
 import View from 'ol/View.js';
-import {mapInteractions} from '../src/mapInteractions.ts';
+import {manualPanInteraction,mapInteractions} from '../src/mapInteractions.ts';
 
 test('an unfocused tabindex map accepts the first finger drag without losing keyboard or pinch controls',()=>{
  const previous=globalThis.ShadowRoot;
@@ -38,4 +38,28 @@ test('an unfocused tabindex map accepts the first finger drag without losing key
   if(previous===undefined)delete globalThis.ShadowRoot;else globalThis.ShadowRoot=previous;
   if(previousDocument===undefined)delete globalThis.document;else globalThis.document=previousDocument;
  }
+});
+
+test('pinching keeps GPS follow active through staggered touches, a separate pan stops it',()=>{
+ let stops=0;
+ const interaction=manualPanInteraction(()=>stops++);
+ const send=(type,count,original=type)=>assert.equal(interaction.handleEvent({type,activePointers:Array(count),originalEvent:{type:original}}),true);
+ send('pointerdown',1);
+ send('pointerdrag',1);
+ send('pointerdown',2);
+ send('pointerdrag',2);
+ send('pointerup',1);
+ send('pointerdrag',1);
+ send('pointerup',0);
+ assert.equal(stops,0);
+ send('pointerdown',1);
+ send('pointerup',0);
+ send('pointerdown',1);
+ send('pointerdrag',1);
+ send('pointerup',0,'pointercancel');
+ assert.equal(stops,0);
+ send('pointerdown',1);
+ send('pointerdrag',1);
+ send('pointerup',0);
+ assert.equal(stops,1);
 });

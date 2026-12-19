@@ -1,5 +1,5 @@
 import {entryMapFeatures,entryMapStyle} from './entryMap';
-import {mapInteractions} from './mapInteractions';
+import {manualPanInteraction,mapInteractions} from './mapInteractions';
 import type {FeatureLike} from 'ol/Feature.js';
 import {huntAreaStyles,markerObstacles,distanceLabelObstacle,distanceLabelAnchor} from './hunt/areaStyles';
 import {WindOverlay,type WindOverlayState} from './hunt/WindOverlay';
@@ -67,7 +67,7 @@ const m=new Map({interactions:mapInteractions(),target:el.current!,view:new View
  ...markerBoxes(),
  ...huntDistanceSource.current.getFeatures().map(f=>distanceLabelObstacle(distanceAnchor(f,resolution)))]})}),draftLayer,gpsLayer,searchLayer,huntLayer,huntDistanceLayer]});map.current=m;setMapInstance(m);
 if(callbacks.current.phoneChrome)m.addControl(new ScaleLine({className:"pj-scale",minWidth:50}));
-m.on("pointerdrag",()=>callbacks.current.onManualPan?.());
+m.addInteraction(manualPanInteraction(()=>callbacks.current.onManualPan?.()));
 // Mouse drag is immediate; on touch a 450 ms long press activates dragging.
 const viewport=m.getViewport();
 if(!viewport)return;
